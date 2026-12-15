@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.8] - 2026-12-15
+### Changed
+- Upgraded **Download Configs** (`cli.sh`) to support single (`1`), multi-select (`1,2`), or all (`A`) selections and display each user's download link + QR code inside its own clearly bordered `[pos/total] Username` card so users are visually separated and never confused.
+
 ## [v1.7] - 2026-12-15
 ### Added
 - Added optional bulk initial-user creation in `install.sh` (`BF_BULK_USERS=1`, `BF_BULK_PREFIX`, `BF_BULK_DAYS`, `BF_BULK_COUNT`) so enabling **Create Initial Users** in the Web Panel `+ Add Module` tab automatically provisions numbered users (`<Prefix>1..<Prefix>N`) live on `wg0` and generates their `.conf` configs immediately after deployment.

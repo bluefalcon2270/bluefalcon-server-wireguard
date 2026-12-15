@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.7
+# Version: v1.8
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.7"
+    WG_VERSION="v1.8"
 fi
 readonly WG_VERSION
 
@@ -410,71 +410,63 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for it in d['items']:
     print(f\"  {it['index']}. {it['display_name']}\")
-    print(f\"     {it['url']}\")
-    print()
 " "${manifest_file}"
+        echo -e "  ${CYAN}A.${NC} All Users (Link + QR)"
+        echo -e "  ${CYAN}0.${NC} Back"
+        echo ""
         echo -e "${DIM}--------------------------------------------------${NC}"
         echo ""
         local sel=""
-        if ! read_tty "Enter user # for QR (A = all QRs, 0 = Back): " sel; then
+        if ! read_tty "Select user # (e.g. 1, 1,2, A, or 0): " sel; then
             break
         fi
         sel="$(printf '%s' "${sel}" | tr -d '[:space:]')"
         [[ -z "${sel}" || "${sel}" == "0" ]] && break
 
-        if [[ "${sel,,}" == "a" || "${sel,,}" == "all" ]]; then
-            clear
-            echo -e "${BOLD_BLUE}==================================================${NC}"
-            echo -e "${BOLD_BLUE}            All WireGuard Download QRs            ${NC}"
-            echo -e "${BOLD_BLUE}==================================================${NC}"
-            echo ""
-            while IFS=$'\t' read -r uname uurl; do
-                echo -e "  ${BOLD}${uname}${NC}"
-                echo -e "  ${CYAN}${uurl}${NC}"
-                echo ""
-                if command -v qrencode >/dev/null 2>&1; then
-                    printf '%s' "${uurl}" | qrencode -t ansiutf8
-                else
-                    echo -e "  ${YELLOW}[!] qrencode not installed — use link above.${NC}"
-                fi
-                echo ""
-            done < <(python3 -c "import json,sys; [print(f\"{i['display_name']}\t{i['url']}\") for i in json.load(open(sys.argv[1]))['items']]" "${manifest_file}")
-            pause_prompt
-        elif [[ "${sel}" =~ ^[0-9]+$ ]]; then
-            local info
-            info="$(python3 -c "
+        local selected_rows=""
+        selected_rows="$(python3 -c "
 import json, sys
-idx = int(sys.argv[2])
-for it in json.load(open(sys.argv[1]))['items']:
-    if it['index'] == idx:
-        print(f\"{it['display_name']}\t{it['url']}\")
-        sys.exit(0)
-sys.exit(1)
+items = json.load(open(sys.argv[1]))['items']
+raw = sys.argv[2].strip().lower()
+if raw in ('a', 'all'):
+    chosen = items
+else:
+    by_idx = {str(it['index']): it for it in items}
+    chosen = []
+    seen = set()
+    for part in raw.split(','):
+        part = part.strip()
+        if part in by_idx and part not in seen:
+            chosen.append(by_idx[part])
+            seen.add(part)
+if not chosen:
+    sys.exit(1)
+total = len(chosen)
+for pos, it in enumerate(chosen, 1):
+    print(f\"{pos}\t{total}\t{it['display_name']}\t{it['url']}\")
 " "${manifest_file}" "${sel}" 2>/dev/null || true)"
-            if [[ -z "${info}" ]]; then
-                echo -e "${RED}[✖] Invalid user number.${NC}"
-                sleep 1
-                continue
-            fi
-            local uname uurl
-            IFS=$'\t' read -r uname uurl <<< "${info}"
-            clear
+
+        if [[ -z "${selected_rows}" ]]; then
+            echo -e "${RED}[✖] Invalid selection. Choose a user #, e.g. 1,2, or A.${NC}"
+            sleep 1
+            continue
+        fi
+
+        clear
+        while IFS=$'\t' read -r pos tot uname uurl; do
             echo -e "${BOLD_BLUE}==================================================${NC}"
-            echo -e "${BOLD_BLUE}              Download QR — ${uname}${NC}"
-            echo -e "${BOLD_BLUE}==================================================${NC}"
-            echo ""
-            echo -e "  ${CYAN}${uurl}${NC}"
-            echo ""
+            echo -e "  ${GREEN}${BOLD}[${pos}/${tot}]  ${uname}${NC}"
+            echo -e "  ${BOLD}Link :${NC} ${CYAN}${uurl}${NC}"
+            echo -e "${DIM}--------------------------------------------------${NC}"
             if command -v qrencode >/dev/null 2>&1; then
                 printf '%s' "${uurl}" | qrencode -t ansiutf8
             else
                 echo -e "  ${YELLOW}[!] qrencode not installed — open the link above directly.${NC}"
             fi
-            pause_prompt
-        else
-            echo -e "${RED}[✖] Invalid option.${NC}"
-            sleep 1
-        fi
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo ""
+        done <<< "${selected_rows}"
+        pause_prompt
     done
 
     IN_ACTION=0
