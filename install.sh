@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.6
+# Version: v1.7
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.6"
+readonly FALLBACK_VERSION="v1.7"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -260,6 +260,41 @@ main() {
                 "${BF_WG_PORT:-51820}" \
                 "${BF_WG_DNS1:-1.1.1.1}" \
                 "${BF_WG_DNS2:-1.0.0.1}" || return $?
+
+            if [[ "${BF_BULK_USERS:-0}" == "1" ]]; then
+                local b_prefix="${BF_BULK_PREFIX:-User}"
+                local b_days="${BF_BULK_DAYS:-30}"
+                local b_count="${BF_BULK_COUNT:-5}"
+                echo ""
+                echo -e "${CYAN}[*]${NC} Creating ${b_count} initial WireGuard user(s) (${b_prefix}1..${b_prefix}${b_count}, ${b_days}d)..."
+                local i uname meta sys_name ip4 ip6 out pub
+                for (( i = 1; i <= b_count; i++ )); do
+                    uname="${b_prefix}${i}"
+                    meta="$(cd "${INSTALL_DIR}" && python3 -c "
+import sys
+from core.db import add_peer, get_peer
+u, d = sys.argv[1], int(sys.argv[2])
+if get_peer(u):
+    print('exists')
+else:
+    p = add_peer(u, exp_days=d)
+    print(p['system_name'], p['ip_v4'], p['ip_v6'])
+" "${uname}" "${b_days}")" || continue
+                    if [[ "${meta}" == "exists" ]]; then
+                        echo -e "  ${YELLOW}[!]${NC} Skipped '${uname}' (already exists)."
+                    else
+                        read -r sys_name ip4 ip6 <<< "${meta}"
+                        if out="$(bash "${INSTALL_DIR}/core/peer_ops.sh" add_peer "${sys_name}" "${ip4}" "${ip6}")"; then
+                            pub="$(printf '%s\n' "${out}" | awk -F= '$1=="PUBKEY"{print $2; exit}')"
+                            (cd "${INSTALL_DIR}" && python3 -c "import sys; from core.db import set_peer_pub_key; set_peer_pub_key(sys.argv[1], sys.argv[2])" "${sys_name}" "${pub}") || true
+                            echo -e "  ${GREEN}[✔]${NC} Created user '${sys_name}' (${ip4})."
+                        else
+                            (cd "${INSTALL_DIR}" && python3 -c "import sys; from core.db import delete_peer; delete_peer(sys.argv[1])" "${sys_name}") || true
+                            echo -e "  ${RED}[✖]${NC} Failed to provision '${sys_name}'."
+                        fi
+                    fi
+                done
+            fi
         fi
         echo -e "${GREEN}[✔]${NC} BlueFalcon Server WireGuard ($(get_local_version)) ready. Command: ${CYAN}bf-wg${NC}"
         return 0

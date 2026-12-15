@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.7] - 2026-12-15
+### Added
+- Added optional bulk initial-user creation in `install.sh` (`BF_BULK_USERS=1`, `BF_BULK_PREFIX`, `BF_BULK_DAYS`, `BF_BULK_COUNT`) so enabling **Create Initial Users** in the Web Panel `+ Add Module` tab automatically provisions numbered users (`<Prefix>1..<Prefix>N`) live on `wg0` and generates their `.conf` configs immediately after deployment.
+
 ## [v1.6] - 2026-12-15
 ### Added
 - **One-Step Web Panel Install:** `install.sh` honors `BF_AUTO_SETUP=1` (`BF_WG_PORT`, `BF_WG_DNS1`, `BF_WG_DNS2`) so installing from the Panel `+ Add Module` modal deploys `wg0` immediately in one step.
