@@ -169,3 +169,43 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     rev = client.post("/wireguard/api/revoke/pixel9")
     assert rev.status_code == 200
     assert rev.get_json()["ok"] is True
+
+
+def test_wg_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from core.share_server import create_share_server
+
+    db_path = tmp_path / "wireguard.db"
+    cfg_dir = tmp_path / "configs"
+    cfg_dir.mkdir()
+    add_peer("User1", pub_key="PUB1", db_path=db_path)
+    (cfg_dir / "User1.conf").write_bytes(b"[Interface]\nMTU = 1280\n")
+
+    httpd, items = create_share_server(
+        configs_dir=cfg_dir,
+        host_ip="127.0.0.1",
+        server_name="TestNode",
+        db_path=db_path,
+        bind_host="127.0.0.1",
+        bind_port=0,
+    )
+    assert len(items) == 1
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    try:
+        with opener.open(items[0]["url"], timeout=3) as resp:
+            assert resp.status == 200
+            assert resp.read() == b"[Interface]\nMTU = 1280\n"
+            assert "TestNode - User1.conf" in resp.headers.get("Content-Disposition", "")
+
+        bad_url = f"http://127.0.0.1:{httpd.server_address[1]}/badtoken/User1.conf"
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            opener.open(bad_url, timeout=3)
+        assert exc.value.code == 404
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

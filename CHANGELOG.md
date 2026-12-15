@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.4] - 2026-12-15
+### Added
+- Added **2. Download Configs** to `WireGuard User Manager` (`cli.sh` + `core/share_server.py`) launching a temporary tokenized Python HTTP server with automatic UFW port cleanup, listing unique `.conf` download links for every user, and supporting single-user (`#`) or all-user (`A`) download QR codes alongside **3. Show Direct QR Code**.
+- Added automated HTTP download server tests in `tests/test_wireguard_plugin.py`.
+
 ## [v1.3] - 2026-12-15
 ### Changed
 - Unified WireGuard install and uninstall: `install.sh` guides through Port (`1–65535`) and 6 DNS presets (including Custom DNS with required primary and optional secondary), deploys `wg0` immediately, and auto-opens `bf-wg`; `uninstall.sh` removes `wg0` and CLI together while strictly preserving WARP (`wgcf`).

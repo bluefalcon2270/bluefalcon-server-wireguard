@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.3
+# Version: v1.4
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.3"
+    WG_VERSION="v1.4"
 fi
 readonly WG_VERSION
 
@@ -319,6 +319,155 @@ sys.exit(1)
 " "${raw}")
 }
 
+# --- Sub-Screen: Download Configs (Temporary Tokenized HTTP + QR) ---
+menu_download_configs() {
+    local manifest_file srv_pid="" share_port=""
+    manifest_file="$(mktemp /tmp/bf-wg-share-XXXXXX.json)"
+
+    local host_ip
+    host_ip="$(db_get public_ip)"
+    if [[ -z "${host_ip}" || "${host_ip}" == "127.0.0.1" ]]; then
+        local eth
+        eth="$(ip -4 route show table main 2>/dev/null | awk '/^default/ {for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+        host_ip="$(curl --interface "${eth}" -4 -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo '127.0.0.1')"
+    fi
+
+    (cd "${SCRIPT_DIR}" && python3 -m core.share_server \
+        --configs-dir "${SCRIPT_DIR}/configs" \
+        --manifest-out "${manifest_file}" \
+        --host-ip "${host_ip}" \
+        --timeout 300) >/dev/null 2>&1 &
+    srv_pid=$!
+
+    local waited=0
+    while [[ ! -s "${manifest_file}" && "${waited}" -lt 30 ]]; do
+        sleep 0.1
+        ((waited++))
+    done
+
+    cleanup_share() {
+        if [[ -n "${srv_pid}" ]]; then
+            kill "${srv_pid}" 2>/dev/null || true
+            wait "${srv_pid}" 2>/dev/null || true
+        fi
+        if [[ -n "${share_port}" ]] && command -v ufw >/dev/null 2>&1; then
+            ufw delete allow "${share_port}/tcp" >/dev/null 2>&1 || true
+        fi
+        rm -f "${manifest_file}"
+    }
+
+    if [[ ! -s "${manifest_file}" ]]; then
+        cleanup_share
+        echo -e "\n${RED}[✖] Failed to start temporary download server.${NC}"
+        pause_prompt
+        return 0
+    fi
+
+    share_port="$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d.get('port',''))" "${manifest_file}" 2>/dev/null || true)"
+    local item_count
+    item_count="$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(len(d.get('items',[])))" "${manifest_file}" 2>/dev/null || echo '0')"
+
+    if [[ "${item_count}" == "0" ]]; then
+        cleanup_share
+        clear
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}            Download WireGuard Configs            ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo ""
+        echo -e "  No .conf configs available yet. Add a user first."
+        pause_prompt
+        return 0
+    fi
+
+    if [[ -n "${share_port}" ]] && command -v ufw >/dev/null 2>&1; then
+        ufw allow "${share_port}/tcp" >/dev/null 2>&1 || true
+    fi
+
+    IN_ACTION=1
+    while true; do
+        clear
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}            Download WireGuard Configs            ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo ""
+        echo -e "  ${GREEN}Server active${NC} ${DIM}(auto-closes on Back or Ctrl+C)${NC}"
+        echo ""
+        python3 -c "
+import json, sys
+d = json.load(open(sys.argv[1]))
+for it in d['items']:
+    print(f\"  {it['index']}. {it['display_name']}\")
+    print(f\"     {it['url']}\")
+    print()
+" "${manifest_file}"
+        echo -e "${DIM}--------------------------------------------------${NC}"
+        echo ""
+        local sel=""
+        if ! read_tty "Enter user # for QR (A = all QRs, 0 = Back): " sel; then
+            break
+        fi
+        sel="$(printf '%s' "${sel}" | tr -d '[:space:]')"
+        [[ -z "${sel}" || "${sel}" == "0" ]] && break
+
+        if [[ "${sel,,}" == "a" || "${sel,,}" == "all" ]]; then
+            clear
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo -e "${BOLD_BLUE}            All WireGuard Download QRs            ${NC}"
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo ""
+            while IFS=$'\t' read -r uname uurl; do
+                echo -e "  ${BOLD}${uname}${NC}"
+                echo -e "  ${CYAN}${uurl}${NC}"
+                echo ""
+                if command -v qrencode >/dev/null 2>&1; then
+                    printf '%s' "${uurl}" | qrencode -t ansiutf8
+                else
+                    echo -e "  ${YELLOW}[!] qrencode not installed — use link above.${NC}"
+                fi
+                echo ""
+            done < <(python3 -c "import json,sys; [print(f\"{i['display_name']}\t{i['url']}\") for i in json.load(open(sys.argv[1]))['items']]" "${manifest_file}")
+            pause_prompt
+        elif [[ "${sel}" =~ ^[0-9]+$ ]]; then
+            local info
+            info="$(python3 -c "
+import json, sys
+idx = int(sys.argv[2])
+for it in json.load(open(sys.argv[1]))['items']:
+    if it['index'] == idx:
+        print(f\"{it['display_name']}\t{it['url']}\")
+        sys.exit(0)
+sys.exit(1)
+" "${manifest_file}" "${sel}" 2>/dev/null || true)"
+            if [[ -z "${info}" ]]; then
+                echo -e "${RED}[✖] Invalid user number.${NC}"
+                sleep 1
+                continue
+            fi
+            local uname uurl
+            IFS=$'\t' read -r uname uurl <<< "${info}"
+            clear
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo -e "${BOLD_BLUE}              Download QR — ${uname}${NC}"
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo ""
+            echo -e "  ${CYAN}${uurl}${NC}"
+            echo ""
+            if command -v qrencode >/dev/null 2>&1; then
+                printf '%s' "${uurl}" | qrencode -t ansiutf8
+            else
+                echo -e "  ${YELLOW}[!] qrencode not installed — open the link above directly.${NC}"
+            fi
+            pause_prompt
+        else
+            echo -e "${RED}[✖] Invalid option.${NC}"
+            sleep 1
+        fi
+    done
+
+    IN_ACTION=0
+    cleanup_share
+}
+
 # --- Sub-Menu: User Manager ---
 menu_user_manager() {
     if ! is_engine_installed; then
@@ -359,17 +508,19 @@ else:
         echo -e "${DIM}--------------------------------------------------${NC}"
         echo ""
         echo -e "  ${CYAN}1.${NC} Add User"
-        echo -e "  ${CYAN}2.${NC} Show QR Code"
-        echo -e "  ${CYAN}3.${NC} Enable / Disable User"
-        echo -e "  ${CYAN}4.${NC} Delete User"
+        echo -e "  ${CYAN}2.${NC} Download Configs"
+        echo -e "  ${CYAN}3.${NC} Show Direct QR Code"
+        echo -e "  ${CYAN}4.${NC} Enable / Disable User"
+        echo -e "  ${CYAN}5.${NC} Delete User"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
 
         local sub=""
-        read_tty "Select option [0-4]: " sub || return 0
+        read_tty "Select option [0-5]: " sub || return 0
         case "${sub}" in
             1) action_add_user ;;
-            2)
+            2) menu_download_configs ;;
+            3)
                 IN_ACTION=1
                 echo ""
                 local raw="" target=""
@@ -394,7 +545,7 @@ else:
                 fi
                 pause_prompt
                 ;;
-            3)
+            4)
                 IN_ACTION=1
                 echo ""
                 local raw="" target=""
@@ -424,7 +575,7 @@ print(st, p['pub_key'], p['ip_v4'], p['ip_v6'])
                 echo -e "${GREEN}[✔]${NC} User '${target}' is now ${new_st}."
                 pause_prompt
                 ;;
-            4)
+            5)
                 IN_ACTION=1
                 echo ""
                 local raw="" target="" conf=""
