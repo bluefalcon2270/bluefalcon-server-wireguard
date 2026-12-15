@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.5
+# Version: v1.6
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.5"
+    WG_VERSION="v1.6"
 fi
 readonly WG_VERSION
 
@@ -329,6 +329,11 @@ sys.exit(1)
 
 # --- Sub-Screen: Download Configs (Temporary Tokenized HTTP + QR) ---
 menu_download_configs() {
+    if ! is_engine_installed; then
+        echo -e "\n${YELLOW}[!] WireGuard server is not configured yet. Open Option 4 (WireGuard Settings) first.${NC}"
+        pause_prompt
+        return 0
+    fi
     local manifest_file srv_pid="" share_port=""
     manifest_file="$(mktemp /tmp/bf-wg-share-XXXXXX.json)"
 
@@ -516,19 +521,17 @@ else:
         echo -e "${DIM}--------------------------------------------------${NC}"
         echo ""
         echo -e "  ${CYAN}1.${NC} Add User"
-        echo -e "  ${CYAN}2.${NC} Download Configs"
-        echo -e "  ${CYAN}3.${NC} Show Direct QR Code"
-        echo -e "  ${CYAN}4.${NC} Enable / Disable User"
-        echo -e "  ${CYAN}5.${NC} Delete User"
+        echo -e "  ${CYAN}2.${NC} Show Direct QR Code"
+        echo -e "  ${CYAN}3.${NC} Enable / Disable User"
+        echo -e "  ${CYAN}4.${NC} Delete User"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
 
         local sub=""
-        read_tty "Select option [0-5]: " sub || return 0
+        read_tty "Select option [0-4]: " sub || return 0
         case "${sub}" in
             1) action_add_user ;;
-            2) menu_download_configs ;;
-            3)
+            2)
                 IN_ACTION=1
                 echo ""
                 local raw="" target=""
@@ -553,7 +556,7 @@ else:
                 fi
                 pause_prompt
                 ;;
-            4)
+            3)
                 IN_ACTION=1
                 echo ""
                 local raw="" target=""
@@ -583,7 +586,7 @@ print(st, p['pub_key'], p['ip_v4'], p['ip_v6'])
                 echo -e "${GREEN}[✔]${NC} User '${target}' is now ${new_st}."
                 pause_prompt
                 ;;
-            5)
+            4)
                 IN_ACTION=1
                 echo ""
                 local raw="" target="" conf=""
@@ -698,10 +701,11 @@ show_main_menu() {
     echo -e "${DIM}--------------------------------------------------${NC}"
     echo ""
     echo -e "  ${CYAN}1.${NC} User Manager"
-    echo -e "  ${CYAN}2.${NC} Start / Stop WireGuard"
-    echo -e "  ${CYAN}3.${NC} WireGuard Settings"
-    echo -e "  ${CYAN}4.${NC} Update WireGuard"
-    echo -e "  ${CYAN}5.${NC} Uninstall WireGuard"
+    echo -e "  ${CYAN}2.${NC} Download Configs"
+    echo -e "  ${CYAN}3.${NC} Start / Stop WireGuard"
+    echo -e "  ${CYAN}4.${NC} WireGuard Settings"
+    echo -e "  ${CYAN}5.${NC} Update WireGuard"
+    echo -e "  ${CYAN}6.${NC} Uninstall WireGuard"
     echo -e "  ${CYAN}0.${NC} Exit"
     echo ""
 }
@@ -740,13 +744,14 @@ main() {
         IN_ACTION=0
         show_main_menu
         local choice=""
-        read_tty "Select option [0-5]: " choice || exit 130
+        read_tty "Select option [0-6]: " choice || exit 130
         case "${choice}" in
             1) menu_user_manager ;;
-            2) toggle_wireguard_service ;;
-            3) menu_wireguard_settings ;;
-            4) menu_update_wireguard ;;
-            5)
+            2) menu_download_configs ;;
+            3) toggle_wireguard_service ;;
+            4) menu_wireguard_settings ;;
+            5) menu_update_wireguard ;;
+            6)
                 if [[ -x "${INSTALL_DIR}/uninstall.sh" ]]; then
                     if has_tty; then
                         bash "${INSTALL_DIR}/uninstall.sh" </dev/tty

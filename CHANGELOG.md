@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.6] - 2026-12-15
+### Added
+- **One-Step Web Panel Install:** `install.sh` honors `BF_AUTO_SETUP=1` (`BF_WG_PORT`, `BF_WG_DNS1`, `BF_WG_DNS2`) so installing from the Panel `+ Add Module` modal deploys `wg0` immediately in one step.
+
+### Changed
+- Enlarged the Web Panel WireGuard QR code modal from `240×240px` to `up to 420×420px` with crisp SVG edges (`shape-rendering="crispEdges"`) and larger white quiet-zone padding for instant mobile scanning.
+- Moved **2. Download Configs** to the `bf-wg` Main Menu (`cli.sh`) matching OpenVPN and simplified `WireGuard User Manager` to `1. Add User`, `2. Show Direct QR Code`, `3. Enable / Disable User`, `4. Delete User`.
+
 ## [v1.5] - 2026-12-15
 ### Added
 - **Cross-Tool UDP Port-Conflict Guard (`core/ports.py`):** Blocks picking a UDP port already used by OpenVPN (when running on UDP) or any live UDP socket across `install.sh`, `cli.sh`, `core/setup_server.sh`, and Web Panel `/wireguard/api/install` (returns HTTP `409`).

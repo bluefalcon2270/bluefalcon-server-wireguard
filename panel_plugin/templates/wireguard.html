@@ -141,12 +141,15 @@
         </div>
     </div>
 
-    <!-- QR Modal -->
-    <div id="wg-qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" onclick="closeQrModal()">
-        <div class="bg-[#1C1C1E] border border-[#2C2C2E] rounded-2xl max-w-sm w-full p-6 text-center space-y-4" onclick="event.stopPropagation()">
-            <h3 id="wg-qr-title" class="text-lg font-bold text-white">User QR Code</h3>
-            <p class="text-xs text-gray-400">Scan with the WireGuard mobile app.</p>
-            <div id="wg-qr-body" class="bg-white p-3 rounded-xl mx-auto w-60 h-60 flex items-center justify-center overflow-hidden"></div>
+    <!-- Large QR Modal -->
+    <div id="wg-qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4" onclick="closeQrModal()">
+        <div class="bg-[#1C1C1E] border border-[#2C2C2E] rounded-2xl max-w-lg w-full p-6 text-center space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between">
+                <h3 id="wg-qr-title" class="text-lg font-bold text-white">User QR Code</h3>
+                <button type="button" onclick="closeQrModal()" class="text-gray-400 hover:text-white text-xl leading-none px-2">&times;</button>
+            </div>
+            <p class="text-xs text-gray-400">Scan directly with the WireGuard mobile app.</p>
+            <div id="wg-qr-body" class="bg-white p-5 rounded-2xl mx-auto flex items-center justify-center overflow-hidden" style="width: min(82vw, 420px); height: min(82vw, 420px);"></div>
             <button type="button" onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-white font-bold text-sm transition">Close</button>
         </div>
     </div>
@@ -324,7 +327,11 @@
             const svg = await res.text();
             body.innerHTML = svg;
             const svgEl = body.querySelector('svg');
-            if (svgEl) { svgEl.style.width = '100%'; svgEl.style.height = '100%'; }
+            if (svgEl) {
+                svgEl.style.width = '100%';
+                svgEl.style.height = '100%';
+                svgEl.setAttribute('shape-rendering', 'crispEdges');
+            }
         } catch (_) {
             body.innerHTML = '<span class="text-xs text-red-500">Failed to load QR</span>';
         }
