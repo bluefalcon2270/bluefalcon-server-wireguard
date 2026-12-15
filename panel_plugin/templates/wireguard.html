@@ -1,0 +1,282 @@
+{% extends 'base.html' %}
+{% block title %}WireGuard | BlueFalcon Panel{% endblock %}
+{% block header_title %}WireGuard Protocol{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl space-y-6">
+    <div id="wg-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    {% if wg and wg.is_installed == 1 %}
+    <!-- Top Settings Banner -->
+    <div class="bg-gradient-to-r from-[#1A2B4C] to-[#0B2559] rounded-2xl p-6 shadow-lg border border-[#2A3B6C] flex flex-wrap justify-between items-center gap-4 text-[#A8C7FA]">
+        <div class="flex flex-wrap items-center gap-8">
+            <div class="text-lg font-bold">Interface: <span class="text-white font-mono">wg0</span></div>
+            <div class="text-lg font-bold">Port: <span class="text-white font-mono">{{ wg.port }}/UDP</span></div>
+            <div class="text-lg font-bold">Peers: <span class="text-white">{{ peers | length }}</span></div>
+        </div>
+        <button type="button" onclick="purgeWgEngine()" class="px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition">Remove WireGuard Engine</button>
+    </div>
+
+    <!-- Inline Create Peer Form -->
+    <div class="material-card p-6">
+        <h3 class="text-sm font-bold text-gray-100 mb-4">Create WireGuard Peer</h3>
+        <form id="wg-add-form" onsubmit="createWgPeer(event)" class="flex flex-col md:flex-row items-end gap-4">
+            <div class="flex-1 w-full">
+                <label class="block text-xs font-semibold text-gray-400 mb-1.5">Peer Name</label>
+                <input type="text" name="name" placeholder="e.g. mobile_1" required class="w-full px-4 py-2.5 rounded-xl text-sm">
+            </div>
+            <div class="w-full md:w-40">
+                <label class="block text-xs font-semibold text-gray-400 mb-1.5">Expiry Days</label>
+                <input type="number" name="exp_days" value="0" min="0" required class="w-full px-4 py-2.5 rounded-xl text-sm font-mono">
+            </div>
+            <button type="submit" class="px-7 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[42px] whitespace-nowrap">Create Peer</button>
+        </form>
+    </div>
+
+    <!-- Sanaie Peers Table -->
+    <div class="material-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="bg-[#1C1C1E] text-gray-400 text-xs font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
+                        <th class="py-4 px-5 w-10">#</th>
+                        <th class="py-4 px-5">Peer</th>
+                        <th class="py-4 px-5 text-center">Enabled</th>
+                        <th class="py-4 px-5 text-center">Online</th>
+                        <th class="py-4 px-5 text-right">Live Speed</th>
+                        <th class="py-4 px-5 text-right">Total Data</th>
+                        <th class="py-4 px-5 text-right">Expires</th>
+                        <th class="py-4 px-5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#2C2C2E] bg-[#1C1C1E]">
+                    {% for p in peers %}
+                    {% set st = traffic.get(p.system_name, {}) %}
+                    <tr class="hover:bg-[#1F1F22] transition-colors">
+                        <td class="py-3.5 px-5 text-gray-500 font-mono">{{ loop.index }}</td>
+                        <td class="py-3.5 px-5">
+                            <div class="font-bold text-gray-100">{{ p.display_name }}</div>
+                            <div class="text-gray-500 font-mono text-[11px]">{{ p.ip_v4 }} · {{ p.ip_v6 }}</div>
+                        </td>
+                        <td class="py-3.5 px-5 text-center">
+                            <button type="button" id="wg-toggle-{{ p.system_name }}" onclick="toggleWgPeer('{{ p.system_name }}')" class="scroll-toggle {{ 'on' if p.status != 'paused' else 'off' }}">
+                                <span class="thumb"></span>
+                            </button>
+                        </td>
+                        <td class="py-3.5 px-5 text-center">
+                            <span id="wg-online-{{ p.system_name }}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold {% if st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
+                                <span class="w-1.5 h-1.5 rounded-full {% if st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
+                                {{ 'Online' if st.get('online') else 'Offline' }}
+                            </span>
+                        </td>
+                        <td id="wg-speed-{{ p.system_name }}" class="py-3.5 px-5 text-right font-mono text-xs text-gray-300">
+                            ↓ {{ st.get('speed_down', 0) | wg_bytes }}/s · ↑ {{ st.get('speed_up', 0) | wg_bytes }}/s
+                        </td>
+                        <td id="wg-total-{{ p.system_name }}" class="py-3.5 px-5 text-right font-mono text-xs font-bold text-gray-100">
+                            {{ st.get('total', p.rx + p.tx) | wg_bytes }}
+                        </td>
+                        <td class="py-3.5 px-5 text-right text-xs">
+                            {% if p.exp_ts == 0 %}
+                                <span class="text-gray-400">Unlimited</span>
+                            {% elif p.exp_ts < now_ts %}
+                                <span class="text-[#F28B82] font-bold">Expired</span>
+                            {% else %}
+                                <span class="text-gray-300">{{ ((p.exp_ts - now_ts) / 86400) | round(1) }} Days</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3.5 px-5 text-right space-x-1.5 whitespace-nowrap">
+                            <button type="button" onclick="openQrModal('{{ p.system_name }}', '{{ p.display_name }}')" class="px-3 py-1.5 rounded-lg bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] text-xs font-bold transition">QR</button>
+                            <a href="/wireguard/download/{{ p.system_name }}" class="px-3 py-1.5 rounded-lg bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 text-xs font-bold border border-[#3A3A3C] transition">Config</a>
+                            <button type="button" onclick="revokeWgPeer('{{ p.system_name }}')" class="px-3 py-1.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition">Revoke</button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="py-10 text-center text-sm text-gray-500">No WireGuard peers yet. Create your first peer above.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- QR Modal -->
+    <div id="wg-qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" onclick="closeQrModal()">
+        <div class="bg-[#1C1C1E] border border-[#2C2C2E] rounded-2xl max-w-sm w-full p-6 text-center space-y-4" onclick="event.stopPropagation()">
+            <h3 id="wg-qr-title" class="text-lg font-bold text-white">Peer QR Code</h3>
+            <p class="text-xs text-gray-400">Scan with the WireGuard mobile app.</p>
+            <div id="wg-qr-body" class="bg-white p-3 rounded-xl mx-auto w-60 h-60 flex items-center justify-center overflow-hidden"></div>
+            <button type="button" onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-white font-bold text-sm transition">Close</button>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- WireGuard Engine Not Deployed Yet -->
+    <div class="material-card p-6 space-y-5">
+        <div>
+            <h2 class="text-lg font-bold text-gray-100">Deploy Dual-Stack WireGuard Server (wg0)</h2>
+            <p class="text-sm text-gray-400 mt-1">Configures IPv4 (<code class="text-[#A8C7FA]">10.7.0.0/24</code>) + IPv6 ULA (<code class="text-[#A8C7FA]">fd42:42:42:43::/64</code>), <code class="text-[#A8C7FA]">MTU 1280</code>, and WARP-compatible NAT.</p>
+        </div>
+        <form id="wg-install-form" onsubmit="installWgEngine(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-1.5">UDP Port</label>
+                <input type="number" name="port" value="51820" min="1" max="65535" required class="w-full px-4 py-2.5 rounded-xl font-mono text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-1.5">Primary DNS</label>
+                <select name="dns" class="w-full px-4 py-2.5 rounded-xl text-sm">
+                    <option value="1.1.1.1" selected>Cloudflare (1.1.1.1)</option>
+                    <option value="8.8.8.8">Google (8.8.8.8)</option>
+                    <option value="9.9.9.9">Quad9 (9.9.9.9)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-1.5">Secondary DNS</label>
+                <input type="text" name="dns2" value="8.8.8.8" class="w-full px-4 py-2.5 rounded-xl font-mono text-sm">
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[42px]">Install WireGuard</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    function showWgAlert(msg, isError) {
+        const el = document.getElementById('wg-alert');
+        el.textContent = msg;
+        el.className = isError
+            ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
+            : 'px-4 py-3 rounded-xl text-sm font-medium bg-[#14331C] border border-[#81C995]/40 text-[#81C995]';
+        el.classList.remove('hidden');
+    }
+
+    function fmtWgBytes(b) {
+        if (!b || b <= 0) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+        return (b / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + ' ' + u[i];
+    }
+
+    async function installWgEngine(e) {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const res = await fetch('/wireguard/api/install', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.fromEntries(fd.entries()))
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showWgAlert(data.error || data.message || 'Install failed.', true);
+            return;
+        }
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        showWgAlert('WireGuard installation started — streaming live output below.', false);
+    }
+
+    async function purgeWgEngine() {
+        if (!confirm('Remove WireGuard server (wg0) and all peer configs? (WARP wgcf is preserved)')) return;
+        const res = await fetch('/wireguard/api/purge', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showWgAlert(data.error || data.message || 'Failed.', true);
+            return;
+        }
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        showWgAlert('Removing WireGuard server engine — watch Deployment Terminal below.', false);
+    }
+
+    async function createWgPeer(e) {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const res = await fetch('/wireguard/api/peers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.fromEntries(fd.entries()))
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            window.location.reload();
+        } else {
+            showWgAlert(data.error || 'Failed to create peer.', true);
+        }
+    }
+
+    async function toggleWgPeer(sysName) {
+        const res = await fetch(`/wireguard/api/toggle/${encodeURIComponent(sysName)}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showWgAlert(data.error || 'Toggle failed.', true);
+            return;
+        }
+        const btn = document.getElementById('wg-toggle-' + sysName);
+        if (btn) {
+            btn.classList.toggle('on', data.status !== 'paused');
+            btn.classList.toggle('off', data.status === 'paused');
+        }
+    }
+
+    async function revokeWgPeer(sysName) {
+        if (!confirm(`Permanently delete WireGuard peer '${sysName}'?`)) return;
+        const res = await fetch(`/wireguard/api/revoke/${encodeURIComponent(sysName)}`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            window.location.reload();
+        } else {
+            showWgAlert(data.error || 'Revoke failed.', true);
+        }
+    }
+
+    async function openQrModal(sysName, displayName) {
+        const modal = document.getElementById('wg-qr-modal');
+        const title = document.getElementById('wg-qr-title');
+        const body = document.getElementById('wg-qr-body');
+        title.textContent = displayName + ' — QR Code';
+        body.innerHTML = '<span class="text-xs text-gray-500">Loading QR...</span>';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        try {
+            const res = await fetch(`/wireguard/api/qr/${encodeURIComponent(sysName)}`);
+            if (!res.ok) {
+                body.innerHTML = '<span class="text-xs text-red-500 p-2">QR unavailable</span>';
+                return;
+            }
+            const svg = await res.text();
+            body.innerHTML = svg;
+            const svgEl = body.querySelector('svg');
+            if (svgEl) { svgEl.style.width = '100%'; svgEl.style.height = '100%'; }
+        } catch (_) {
+            body.innerHTML = '<span class="text-xs text-red-500">Failed to load QR</span>';
+        }
+    }
+
+    function closeQrModal() {
+        const modal = document.getElementById('wg-qr-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    {% if wg and wg.is_installed == 1 %}
+    setInterval(async () => {
+        try {
+            const res = await fetch('/wireguard/api/traffic');
+            if (!res.ok) return;
+            const data = await res.json();
+            for (const [name, st] of Object.entries(data)) {
+                const sp = document.getElementById('wg-speed-' + name);
+                const tot = document.getElementById('wg-total-' + name);
+                const onl = document.getElementById('wg-online-' + name);
+                if (sp) sp.textContent = `↓ ${fmtWgBytes(st.speed_down)}/s · ↑ ${fmtWgBytes(st.speed_up)}/s`;
+                if (tot) tot.textContent = fmtWgBytes(st.total);
+                if (onl) {
+                    onl.className = st.online
+                        ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#14331C] text-[#81C995]'
+                        : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#2C2C2E] text-gray-400';
+                    onl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.online ? 'bg-[#81C995]' : 'bg-gray-500'}"></span>${st.online ? 'Online' : 'Offline'}`;
+                }
+            }
+        } catch (_) {}
+    }, 2000);
+    {% endif %}
+</script>
+{% endblock %}

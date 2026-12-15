@@ -1,0 +1,233 @@
+"""Drop-in Flask Blueprint for BlueFalcon Server WireGuard."""
+
+from __future__ import annotations
+
+import importlib
+import subprocess
+import sys
+import time
+import types
+from pathlib import Path
+
+from flask import (
+    Blueprint,
+    Flask,
+    Response,
+    abort,
+    current_app,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+)
+
+PLUGIN_DIR = Path(__file__).resolve().parent
+MODULE_DIR = PLUGIN_DIR.parent
+SETUP_SCRIPT = MODULE_DIR / "core" / "setup_server.sh"
+PEER_OPS = MODULE_DIR / "core" / "peer_ops.sh"
+CONFIGS_DIR = MODULE_DIR / "configs"
+
+
+def _import_isolated_core():
+    """Load this module's core/ package under a unique namespace (zero cross-plugin collisions)."""
+    pkg_name = "bf_wg_core"
+    if pkg_name not in sys.modules:
+        pkg = types.ModuleType(pkg_name)
+        pkg.__path__ = [str(MODULE_DIR / "core")]  # type: ignore[attr-defined]
+        sys.modules[pkg_name] = pkg
+    db_mod = importlib.import_module(f"{pkg_name}.db")
+    svc_mod = importlib.import_module(f"{pkg_name}.service")
+    return db_mod, svc_mod
+
+
+def _format_bytes(num: int | float) -> str:
+    val = float(num or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if val < 1024 or unit == "TB":
+            return f"{val:.0f} {unit}" if unit == "B" else f"{val:.2f} {unit}"
+        val /= 1024
+    return "0 B"
+
+
+def create_blueprint(app: Flask) -> Blueprint:
+    bf_ext = app.extensions["bluefalcon"]
+    login_required = bf_ext["login_required"]
+    db_mod, svc_mod = _import_isolated_core()
+
+    db_path = Path(app.config.get("BF_WG_DB_PATH") or (MODULE_DIR / "data" / "wireguard.db"))
+    configs_dir = Path(app.config.get("BF_WG_CONFIGS_DIR") or CONFIGS_DIR)
+    db_mod.init_db(db_path)
+
+    bp = Blueprint(
+        "bf_wireguard",
+        __name__,
+        template_folder="templates",
+    )
+
+    @bp.app_template_filter("wg_bytes")
+    def _wg_bytes_filter(val: int | float) -> str:
+        return _format_bytes(val)
+
+    @bp.route("/")
+    @login_required
+    def index():
+        wg_settings = db_mod.get_settings(db_path)
+        peers = db_mod.list_peers(db_path)
+        traffic = svc_mod.collect_peer_traffic(db_path=db_path)
+        return render_template(
+            "wireguard.html",
+            wg=wg_settings,
+            peers=peers,
+            traffic=traffic,
+            now_ts=int(time.time()),
+        )
+
+    @bp.route("/api/install", methods=["POST"])
+    @login_required
+    def api_install():
+        payload = request.get_json(silent=True) or request.form
+        port_raw = str(payload.get("port") or "51820").strip()
+        dns1 = str(payload.get("dns") or "1.1.1.1").strip()
+        dns2 = str(payload.get("dns2") or "8.8.8.8").strip()
+
+        try:
+            port = int(port_raw)
+            if not (1 <= port <= 65535):
+                raise ValueError
+        except ValueError:
+            return jsonify({"ok": False, "error": "Port must be between 1 and 65535."}), 400
+
+        runner = current_app.extensions["bluefalcon"]["runner"]
+        ok, msg = runner.start_command(
+            title=f"Deploy WireGuard Server (UDP :{port})",
+            cmd=["bash", str(SETUP_SCRIPT), str(port), dns1, dns2],
+            reload_panel_on_success=False,
+        )
+        return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+    @bp.route("/api/purge", methods=["POST"])
+    @login_required
+    def api_purge():
+        runner = current_app.extensions["bluefalcon"]["runner"]
+        ok, msg = runner.start_command(
+            title="Remove WireGuard Server Engine (wg0)",
+            cmd=["bash", str(PEER_OPS), "purge_engine"],
+            reload_panel_on_success=False,
+        )
+        return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+    @bp.route("/api/peers", methods=["POST"])
+    @login_required
+    def api_add_peer():
+        payload = request.get_json(silent=True) or request.form
+        name = str(payload.get("name") or "").strip()
+        try:
+            exp_days = max(0, int(payload.get("exp_days") or 0))
+        except ValueError:
+            exp_days = 0
+
+        try:
+            peer = db_mod.add_peer(name, exp_days=exp_days, db_path=db_path)
+        except (ValueError, RuntimeError) as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+
+        if PEER_OPS.is_file() and Path("/etc/wireguard/wg0.conf").is_file():
+            res = subprocess.run(
+                ["bash", str(PEER_OPS), "add_peer", peer["system_name"], peer["ip_v4"], peer["ip_v6"]],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                db_mod.delete_peer(peer["system_name"], db_path=db_path)
+                return jsonify({"ok": False, "error": res.stderr or "Failed to create peer."}), 500
+            for line in (res.stdout or "").splitlines():
+                if line.startswith("PUBKEY="):
+                    db_mod.set_peer_pub_key(
+                        peer["system_name"], line.split("=", 1)[1].strip(), db_path=db_path
+                    )
+                    break
+
+        return jsonify({"ok": True, "peer": db_mod.get_peer(peer["system_name"], db_path=db_path)})
+
+    @bp.route("/api/toggle/<system_name>", methods=["POST"])
+    @login_required
+    def api_toggle(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            return jsonify({"ok": False, "error": "Peer not found."}), 404
+        new_status = db_mod.toggle_peer_status(system_name, db_path=db_path)
+        if PEER_OPS.is_file() and peer.get("pub_key"):
+            if new_status == "paused":
+                subprocess.run(
+                    ["bash", str(PEER_OPS), "pause_peer", peer["pub_key"]],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            else:
+                subprocess.run(
+                    [
+                        "bash",
+                        str(PEER_OPS),
+                        "resume_peer",
+                        system_name,
+                        peer["pub_key"],
+                        peer["ip_v4"],
+                        peer["ip_v6"],
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+        return jsonify({"ok": True, "system_name": system_name, "status": new_status})
+
+    @bp.route("/api/revoke/<system_name>", methods=["POST"])
+    @login_required
+    def api_revoke(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            return jsonify({"ok": False, "error": "Peer not found."}), 404
+        if PEER_OPS.is_file():
+            subprocess.run(
+                ["bash", str(PEER_OPS), "delete_peer", system_name, peer.get("pub_key") or ""],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        db_mod.delete_peer(system_name, db_path=db_path)
+        return jsonify({"ok": True})
+
+    @bp.route("/api/traffic")
+    @login_required
+    def api_traffic():
+        return jsonify(svc_mod.collect_peer_traffic(db_path=db_path))
+
+    @bp.route("/api/qr/<system_name>")
+    @login_required
+    def api_qr(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            abort(404)
+        conf_file = configs_dir / f"{peer['system_name']}.conf"
+        if not conf_file.is_file():
+            abort(404)
+        svg = svc_mod.generate_qr_svg(conf_file.read_text(encoding="utf-8"))
+        if not svg:
+            return jsonify({"ok": False, "error": "qrencode is unavailable on this host."}), 503
+        return Response(svg, mimetype="image/svg+xml")
+
+    @bp.route("/download/<system_name>")
+    @login_required
+    def download_config(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            abort(404)
+        conf_file = configs_dir / f"{peer['system_name']}.conf"
+        if not conf_file.is_file():
+            abort(404)
+        srv_name = svc_mod.get_server_display_name()
+        dl_name = f"{srv_name} - {peer['display_name']}.conf"
+        return send_file(str(conf_file), as_attachment=True, download_name=dl_name)
+
+    return bp

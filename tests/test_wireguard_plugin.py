@@ -1,0 +1,171 @@
+"""Unit & full 4-plugin side-by-side Panel Core integration tests for BlueFalcon Server WireGuard."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+GITHUB_ROOT = REPO_ROOT.parent
+PANEL_REPO = GITHUB_ROOT / "15- BlueFalcon Server Panel"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from core.db import (  # noqa: E402
+    add_peer,
+    delete_peer,
+    list_peers,
+    set_peer_pub_key,
+    toggle_peer_status,
+    update_settings,
+)
+from core.expiry import enforce_expiries  # noqa: E402
+from core.service import collect_peer_traffic, parse_wg_dump  # noqa: E402
+
+
+def test_isolated_db_ip_allocation_dump_parser_and_expiry(tmp_path: Path):
+    db_path = tmp_path / "wireguard.db"
+
+    st = update_settings(db_path, port=51820, is_installed=1)
+    assert st["port"] == 51820
+    assert st["is_installed"] == 1
+
+    p1 = add_peer("phone1", pub_key="PUBKEY_A", exp_days=30, db_path=db_path)
+    p2 = add_peer("laptop1", pub_key="PUBKEY_B", exp_days=0, db_path=db_path)
+    assert p1["ip_v4"] == "10.7.0.2"
+    assert p1["ip_v6"] == "fd42:42:42:43::2"
+    assert p2["ip_v4"] == "10.7.0.3"
+    assert p2["ip_v6"] == "fd42:42:42:43::3"
+
+    # Toggle pause & resume
+    assert toggle_peer_status("phone1", db_path=db_path) == "paused"
+    assert toggle_peer_status("phone1", db_path=db_path) == "active"
+
+    # Parse `wg show wg0 dump` with active handshake
+    now_hs = int(time.time()) - 10
+    dump_text = (
+        "SRV_PRIV\tSRV_PUB\t51820\toff\n"
+        f"PUBKEY_A\tPSK_A\t1.2.3.4:4444\t10.7.0.2/32\t{now_hs}\t1200\t3400\t25\n"
+    )
+    parsed = parse_wg_dump(dump_text)
+    assert parsed["PUBKEY_A"] == {"handshake": now_hs, "rx": 1200, "tx": 3400}
+
+    traffic = collect_peer_traffic(db_path=db_path, live_dump=parsed)
+    assert traffic["phone1"]["online"] is True
+    assert traffic["phone1"]["down"] == 3400
+    assert traffic["phone1"]["up"] == 1200
+    assert traffic["laptop1"]["online"] is False
+
+    # Expiry enforcement removes expired peer cleanly
+    set_peer_pub_key("laptop1", "PUBKEY_B2", db_path=db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE peers SET exp_ts = 100 WHERE system_name = 'laptop1'")
+    conn.commit()
+    conn.close()
+
+    removed = enforce_expiries(db_path=db_path, apply_wg=False)
+    assert removed == ["laptop1"]
+    assert [p["system_name"] for p in list_peers(db_path)] == ["phone1"]
+    assert delete_peer("phone1", db_path=db_path) is True
+
+
+def test_manifest_is_valid():
+    manifest = json.loads(
+        (REPO_ROOT / "panel_plugin" / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["id"] == "wireguard"
+    assert manifest["url_prefix"] == "/wireguard"
+    assert manifest["shortcut"] == "bf-wg"
+
+
+@pytest.mark.skipif(
+    not (PANEL_REPO / "app" / "__init__.py").is_file(),
+    reason="Sibling 15- BlueFalcon Server Panel repo not present",
+)
+def test_all_four_ecosystem_plugins_mount_together_without_collision(
+    tmp_path: Path, monkeypatch
+):
+    """Proves Essentials, WARP, OpenVPN, and WireGuard all load side-by-side cleanly."""
+    monkeypatch.setenv("BF_WARP_DISABLE_TRACE", "1")
+    if str(PANEL_REPO) not in sys.path:
+        sys.path.insert(0, str(PANEL_REPO))
+
+    from app import create_app
+
+    modules_root = tmp_path / "modules"
+    sibling_repos = {
+        "essentials": GITHUB_ROOT / "11- BlueFalcon Server Essentials",
+        "warp": GITHUB_ROOT / "12- BlueFalcon Server WARP",
+        "openvpn": GITHUB_ROOT / "13- BlueFalcon Server OpenVPN",
+        "wireguard": REPO_ROOT,
+    }
+    expected_ids = []
+    for mod_id, src in sibling_repos.items():
+        if (src / "panel_plugin" / "manifest.json").is_file():
+            dst = modules_root / mod_id
+            shutil.copytree(src / "panel_plugin", dst / "panel_plugin")
+            if (src / "core").is_dir():
+                shutil.copytree(src / "core", dst / "core")
+            shutil.copy2(src / "VERSION", dst / "VERSION")
+            expected_ids.append(mod_id)
+
+    wg_db = tmp_path / "wg_data" / "wireguard.db"
+    ovpn_db = tmp_path / "ovpn_data" / "openvpn.db"
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_WG_DB_PATH": wg_db,
+            "BF_OVPN_DB_PATH": ovpn_db,
+            "TESTING": True,
+        }
+    )
+
+    bf_ext = panel_app.extensions["bluefalcon"]
+    assert [p.id for p in bf_ext["loaded_plugins"]] == expected_ids
+    assert bf_ext["failed_plugins"] == []
+
+    client = panel_app.test_client()
+    assert client.get("/wireguard/api/traffic").status_code == 401
+
+    client.post(
+        "/setup",
+        data={"username": "admin", "password": "password123", "confirm_password": "password123"},
+    )
+
+    # Dashboard sidebar shows all 4 tabs + persistent "+" Add Module
+    dash = client.get("/dashboard")
+    assert dash.status_code == 200
+    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"Add Module"):
+        assert label in dash.data
+
+    # Every module page responds 200 cleanly side-by-side
+    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/"):
+        assert client.get(prefix).status_code == 200
+
+    # WireGuard install validation & peer CRUD
+    assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400
+    update_settings(wg_db, port=51820, is_installed=1)
+
+    add_res = client.post(
+        "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14}
+    )
+    assert add_res.status_code == 200
+    assert add_res.get_json()["peer"]["ip_v4"] == "10.7.0.2"
+
+    tog = client.post("/wireguard/api/toggle/pixel9")
+    assert tog.status_code == 200
+    assert tog.get_json()["status"] == "paused"
+
+    rev = client.post("/wireguard/api/revoke/pixel9")
+    assert rev.status_code == 200
+    assert rev.get_json()["ok"] is True

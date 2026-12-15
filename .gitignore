@@ -1,9 +1,12 @@
 __pycache__/
 *.pyc
+.pytest_cache/
 .venv/
 venv/
 *.log
 data/*.db
+keys/
+configs/
 .DS_Store
 Thumbs.db
 .vscode/
