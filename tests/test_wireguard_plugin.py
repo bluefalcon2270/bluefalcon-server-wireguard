@@ -91,8 +91,9 @@ def test_manifest_is_valid():
 def test_all_four_ecosystem_plugins_mount_together_without_collision(
     tmp_path: Path, monkeypatch
 ):
-    """Proves Essentials, WARP, OpenVPN, and WireGuard all load side-by-side cleanly."""
+    """Proves Essentials, WARP, OpenVPN, WireGuard, and Xray all load side-by-side cleanly."""
     monkeypatch.setenv("BF_WARP_DISABLE_TRACE", "1")
+    monkeypatch.setenv("BF_XRAY_DISABLE_PROBE", "1")
     if str(PANEL_REPO) not in sys.path:
         sys.path.insert(0, str(PANEL_REPO))
 
@@ -104,6 +105,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         "warp": GITHUB_ROOT / "12- BlueFalcon Server WARP",
         "openvpn": GITHUB_ROOT / "13- BlueFalcon Server OpenVPN",
         "wireguard": REPO_ROOT,
+        "xray": GITHUB_ROOT / "16- BlueFalcon Server Xray",
     }
     expected_ids = []
     for mod_id, src in sibling_repos.items():
@@ -142,14 +144,14 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dashboard sidebar shows all 4 tabs + persistent "+" Add Module
+    # Dashboard sidebar shows all 5 tabs + persistent "+" Add Module
     dash = client.get("/dashboard")
     assert dash.status_code == 200
-    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"Add Module"):
+    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"Xray", b"Add Module"):
         assert label in dash.data
 
     # Every module page responds 200 cleanly side-by-side
-    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/"):
+    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/xray/"):
         assert client.get(prefix).status_code == 200
 
     # WireGuard install validation, UDP conflict guard, & user CRUD

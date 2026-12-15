@@ -39,6 +39,23 @@ def _is_listening_udp(port: int) -> bool:
     return False
 
 
+def _check_xui_udp_port(port: int, xui_db: Path = Path("/etc/x-ui/x-ui.db")) -> str | None:
+    if not xui_db.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(str(xui_db), timeout=2.0)
+        inb = conn.execute(
+            "SELECT remark FROM inbounds WHERE enable = 1 AND port = ?",
+            (int(port),),
+        ).fetchone()
+        conn.close()
+        if inb:
+            return f"Port {port}/udp is already in use by 3X-UI inbound '{inb[0]}'."
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def check_udp_port_conflict(
     port: int,
     modules_root: Path = Path("/opt/bluefalcon"),
@@ -59,6 +76,10 @@ def check_udp_port_conflict(
         and int(ovpn_row[1]) == int(port)
     ):
         return f"Port {port}/udp is already in use by BlueFalcon Server OpenVPN."
+
+    xui_conflict = _check_xui_udp_port(int(port))
+    if xui_conflict:
+        return xui_conflict
 
     if _is_listening_udp(int(port)):
         return f"Port {port}/udp is already in use by another running service."

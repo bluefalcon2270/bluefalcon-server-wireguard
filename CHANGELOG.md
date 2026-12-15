@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.9] - 2026-12-15
+### Added
+- **3X-UI / Server Xray UDP Port-Conflict Guard (`core/ports.py` & `install.sh`):** Checks `/etc/x-ui/x-ui.db` active inbounds (such as Hysteria2) so WireGuard UDP port selection never collides with Xray.
+- Expanded ecosystem integration test (`tests/test_wireguard_plugin.py`) to verify all **5** BlueFalcon plugins (`essentials`, `warp`, `openvpn`, `wireguard`, `xray`) mount side-by-side cleanly with zero collisions.
+
 ## [v1.8] - 2026-12-15
 ### Changed
 - Upgraded **Download Configs** (`cli.sh`) to support single (`1`), multi-select (`1,2`), or all (`A`) selections and display each user's download link + QR code inside its own clearly bordered `[pos/total] Username` card so users are visually separated and never confused.

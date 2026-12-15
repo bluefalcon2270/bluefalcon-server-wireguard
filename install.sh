@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.8
+# Version: v1.9
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.8"
+readonly FALLBACK_VERSION="v1.9"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -87,6 +87,14 @@ check_wg_port_conflict() {
         ovpn_match="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/opt/bluefalcon/openvpn/data/openvpn.db'); r=c.execute('SELECT protocol,port,is_installed FROM settings WHERE id=1').fetchone(); print('1' if (r and r[2]==1 and str(r[0]).lower()=='udp' and str(r[1])==sys.argv[1]) else '0')" "${port}" 2>/dev/null || echo '0')"
         if [[ "${ovpn_match}" == "1" ]]; then
             echo "Port ${port}/udp is already in use by BlueFalcon Server OpenVPN."
+            return 1
+        fi
+    fi
+    if [[ -f /etc/x-ui/x-ui.db ]] && command -v python3 >/dev/null 2>&1; then
+        local xui_u
+        xui_u="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/etc/x-ui/x-ui.db'); i=c.execute('SELECT remark FROM inbounds WHERE enable=1 AND port=?',(int(sys.argv[1]),)).fetchone(); print('1' if i else '0')" "${port}" 2>/dev/null || echo '0')"
+        if [[ "${xui_u}" == "1" ]]; then
+            echo "Port ${port}/udp is already in use by 3X-UI (Server Xray)."
             return 1
         fi
     fi
