@@ -15,7 +15,17 @@ DEFAULT_DB_PATH = Path(
     os.environ.get("BF_WG_DB_PATH", str(MODULE_DIR / "data" / "wireguard.db"))
 )
 
-VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
+VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+
+def next_default_username(db_path: Path = DEFAULT_DB_PATH) -> str:
+    """Return the first unused default username: User1, User2, User3, ..."""
+    init_db(db_path)
+    existing = {p["system_name"].lower() for p in list_peers(db_path)}
+    idx = 1
+    while f"user{idx}" in existing:
+        idx += 1
+    return f"User{idx}"
 
 
 def sanitize_peer_name(raw: str) -> str:
@@ -252,6 +262,16 @@ def _cli_main(argv: list[str]) -> int:
             public_ip=argv[5],
             is_installed=int(argv[6]),
         )
+        return 0
+    if cmd == "next-user":
+        print(next_default_username())
+        return 0
+    if cmd == "count":
+        print(len(list_peers()))
+        return 0
+    if cmd == "list-rebuild":
+        for p in list_peers():
+            print(f"{p['system_name']}\t{p['ip_v4']}\t{p['ip_v6']}\t{p['status']}")
         return 0
     if cmd == "reset":
         reset_all_peers()

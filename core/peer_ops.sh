@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Peer & Engine Operations
-# Version: v1.1
+# Version: v1.3
 # Usage:
 #   peer_ops.sh add_peer <sys_name> <ip_v4> <ip_v6>
 #   peer_ops.sh pause_peer <pub_key>
@@ -137,16 +137,68 @@ purge_engine() {
     echo -e "${GREEN}[✔] WireGuard server engine (wg0) removed cleanly.${NC}"
 }
 
+rebuild_peer() {
+    local name="${1:-}"
+    local ip_v4="${2:-}"
+    local ip_v6="${3:-}"
+    local status="${4:-active}"
+    [[ -z "${name}" || -z "${ip_v4}" || -z "${ip_v6}" ]] && return 1
+    [[ -f "${KEYS_DIR}/${name}_private.key" && -f "${KEYS_DIR}/${name}_public.key" && -f "${KEYS_DIR}/server_public.key" ]] || return 1
+
+    local priv pub psk="" srv_pub pub_ip port dns1 dns2 dns_line
+    priv="$(cat "${KEYS_DIR}/${name}_private.key")"
+    pub="$(cat "${KEYS_DIR}/${name}_public.key")"
+    [[ -f "${KEYS_DIR}/${name}_preshared.key" ]] && psk="$(cat "${KEYS_DIR}/${name}_preshared.key")"
+    srv_pub="$(cat "${KEYS_DIR}/server_public.key")"
+    pub_ip="$(cd "${MODULE_DIR}" && python3 -m core.db get public_ip)"
+    port="$(cd "${MODULE_DIR}" && python3 -m core.db get port)"
+    dns1="$(cd "${MODULE_DIR}" && python3 -m core.db get dns)"
+    dns2="$(cd "${MODULE_DIR}" && python3 -m core.db get dns2)"
+    dns_line="${dns1:-1.1.1.1}"
+    [[ -n "${dns2}" && "${dns2}" != "None" ]] && dns_line="${dns_line}, ${dns2}"
+
+    if [[ "${status}" != "paused" && -f "${WG_CONF}" ]]; then
+        sed -i "/^# BEGIN_PEER ${name}$/,/^# END_PEER ${name}$/d" "${WG_CONF}" 2>/dev/null || true
+        {
+            echo ""
+            echo "# BEGIN_PEER ${name}"
+            echo "[Peer]"
+            echo "PublicKey = ${pub}"
+            [[ -n "${psk}" ]] && echo "PresharedKey = ${psk}"
+            echo "AllowedIPs = ${ip_v4}/32, ${ip_v6}/128"
+            echo "# END_PEER ${name}"
+        } >> "${WG_CONF}"
+    fi
+
+    mkdir -p "${CONFIGS_DIR}"
+    {
+        echo "[Interface]"
+        echo "PrivateKey = ${priv}"
+        echo "Address = ${ip_v4}/24, ${ip_v6}/128"
+        echo "DNS = ${dns_line}"
+        echo "MTU = 1280"
+        echo ""
+        echo "[Peer]"
+        echo "PublicKey = ${srv_pub}"
+        [[ -n "${psk}" ]] && echo "PresharedKey = ${psk}"
+        echo "Endpoint = ${pub_ip}:${port:-51820}"
+        echo "AllowedIPs = 0.0.0.0/0, ::/0"
+        echo "PersistentKeepalive = 25"
+    } > "${CONFIGS_DIR}/${name}.conf"
+    chmod 600 "${CONFIGS_DIR}/${name}.conf"
+}
+
 cmd="${1:-}"
 shift || true
 case "${cmd}" in
     add_peer)     add_peer "${1:-}" "${2:-}" "${3:-}" ;;
+    rebuild_peer) rebuild_peer "${1:-}" "${2:-}" "${3:-}" "${4:-active}" ;;
     pause_peer)   pause_peer "${1:-}" ;;
     resume_peer)  resume_peer "${1:-}" "${2:-}" "${3:-}" "${4:-}" ;;
     delete_peer)  delete_peer "${1:-}" "${2:-}" ;;
     purge_engine) purge_engine ;;
     *)
-        echo "Usage: $0 <add_peer|pause_peer|resume_peer|delete_peer|purge_engine>"
+        echo "Usage: $0 <add_peer|rebuild_peer|pause_peer|resume_peer|delete_peer|purge_engine>"
         exit 1
         ;;
 esac

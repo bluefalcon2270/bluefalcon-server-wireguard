@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BlueFalcon Server WireGuard — Uninstaller
-# Version: v1.2
+# BlueFalcon Server WireGuard — Unified Uninstaller
+# Version: v1.3
+# Removes WireGuard (wg0), user configs, /opt/bluefalcon/wireguard & bf-wg
+# while strictly preserving WARP (wgcf).
 # ==============================================================================
 
 set -uo pipefail
@@ -12,9 +14,11 @@ readonly PANEL_SERVICE="bluefalcon-panel"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
-readonly YELLOW='\033[1;33m'
-readonly CYAN='\033[0;36m'
+readonly BOLD_BLUE='\033[1;34m'
 readonly NC='\033[0m'
+
+WG_VERSION="v1.3"
+[[ -f "${INSTALL_DIR}/VERSION" ]] && WG_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 
 has_tty() {
     ( exec 3<>/dev/tty ) 2>/dev/null
@@ -31,31 +35,25 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
-PURGE_ENGINE=0
 if [[ "${BF_NON_INTERACTIVE:-0}" != "1" ]] && has_tty; then
+    clear
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}        Uninstall Server WireGuard (${WG_VERSION})        ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
-    echo -e "${YELLOW}[!] WARNING: This will uninstall BlueFalcon Server WireGuard (${INSTALL_DIR}).${NC}"
+    echo -e "  Removes : WireGuard (wg0), user configs,"
+    echo -e "            ${INSTALL_DIR} & bf-wg"
+    echo -e "  Keeps   : WARP (wgcf) & all other BlueFalcon tools"
+    echo ""
     ans=""
     read -rp "Uninstall BlueFalcon Server WireGuard? [y/N]: " ans </dev/tty || true
     case "${ans}" in
         [Yy]|[Yy][Ee][Ss]) ;;
-        *)
-            echo -e "${CYAN}[i]${NC} Uninstall cancelled."
-            exit 0
-            ;;
+        *) exit 0 ;;
     esac
-    if [[ -f /etc/wireguard/wg0.conf ]]; then
-        p_ans=""
-        read -rp "Also stop & remove WireGuard wg0 and all peer configs? (WARP wgcf is preserved) [y/N]: " p_ans </dev/tty || true
-        case "${p_ans}" in
-            [Yy]|[Yy][Ee][Ss]) PURGE_ENGINE=1 ;;
-        esac
-    fi
-else
-    [[ -f /etc/wireguard/wg0.conf ]] && PURGE_ENGINE=1
 fi
 
-if [[ "${PURGE_ENGINE}" -eq 1 && -x "${INSTALL_DIR}/core/peer_ops.sh" ]]; then
+if [[ -x "${INSTALL_DIR}/core/peer_ops.sh" ]]; then
     bash "${INSTALL_DIR}/core/peer_ops.sh" purge_engine || true
 fi
 
@@ -66,4 +64,4 @@ if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 &&
     systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
 fi
 
-echo -e "${GREEN}[✔] BlueFalcon Server WireGuard uninstalled cleanly.${NC}"
+echo -e "\n${GREEN}[✔] BlueFalcon Server WireGuard uninstalled.${NC}\n"

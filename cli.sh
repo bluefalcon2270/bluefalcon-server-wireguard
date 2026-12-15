@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.2
+# Version: v1.3
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -11,12 +11,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 readonly SCRIPT_DIR
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
-readonly PANEL_INSTALLER_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-panel/main/install.sh"
+readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-wireguard/main/VERSION"
 
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.2"
+    WG_VERSION="v1.3"
 fi
 readonly WG_VERSION
 
@@ -29,6 +29,10 @@ readonly DIM='\033[2m'
 readonly BOLD='\033[1m'
 readonly NC='\033[0m'
 
+# --- TTY Safety & Context-Aware Ctrl+C Handling (Rule 11) ---
+IN_ACTION=0
+ACTION_CANCELLED=0
+
 has_tty() {
     ( exec 3<>/dev/tty ) 2>/dev/null
 }
@@ -37,8 +41,21 @@ restore_tty() {
     tput cnorm 2>/dev/null || true
     { stty sane </dev/tty; } 2>/dev/null || true
 }
+
+handle_sigint() {
+    restore_tty
+    if [[ "${IN_ACTION}" -eq 1 ]]; then
+        ACTION_CANCELLED=1
+        echo ""
+    else
+        echo -e "\n${YELLOW}[!] Cancelled.${NC}\n"
+        exit 130
+    fi
+}
+
 trap restore_tty EXIT
-trap 'restore_tty; echo -e "\n${YELLOW}[!] Interrupted.${NC}\n"; exit 130' INT TERM
+trap handle_sigint INT
+trap 'restore_tty; exit 143' TERM
 
 require_root() {
     if [[ "${EUID}" -ne 0 ]]; then
@@ -51,12 +68,19 @@ read_tty() {
     local prompt="$1"
     local __var="$2"
     local input=""
+    local rc=0
+    ACTION_CANCELLED=0
     if has_tty; then
-        read -rp "${prompt}" input </dev/tty || true
+        read -rp "${prompt}" input </dev/tty || rc=$?
     else
-        read -rp "${prompt}" input || true
+        read -rp "${prompt}" input || rc=$?
+    fi
+    if [[ "${ACTION_CANCELLED}" -eq 1 || "${rc}" -ge 128 ]]; then
+        ACTION_CANCELLED=1
+        return 130
     fi
     printf -v "${__var}" '%s' "${input}"
+    return 0
 }
 
 pause_prompt() {
@@ -68,6 +92,19 @@ pause_prompt() {
         read -n 1 -s -r -p "Press any key to continue..." || true
     fi
     echo ""
+}
+
+is_valid_ipv4() {
+    local ip="$1"
+    [[ "${ip}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    local IFS='.'
+    local -a octs=()
+    read -ra octs <<< "${ip}"
+    local o
+    for o in "${octs[@]}"; do
+        (( o >= 0 && o <= 255 )) || return 1
+    done
+    return 0
 }
 
 db_get() {
@@ -83,56 +120,151 @@ is_wg_up() {
     command -v ip >/dev/null 2>&1 && ip link show wg0 >/dev/null 2>&1
 }
 
-print_status_summary() {
+print_status_block() {
+    local count
+    count="$(cd "${SCRIPT_DIR}" && python3 -m core.db count 2>/dev/null || echo '0')"
+
     if is_engine_installed; then
-        local port st_out
+        local port st_badge
         port="$(db_get port)"
         if is_wg_up; then
-            st_out="${GREEN}● Active (wg0)${NC}"
+            st_badge="${GREEN}[Running]${NC}"
         else
-            st_out="${RED}○ Stopped (wg0)${NC}"
+            st_badge="${RED}[Stopped]${NC}"
         fi
-        echo -e "  Engine Status : ${st_out}"
-        echo -e "  Listen Port   : ${BOLD}UDP / ${port}${NC}"
+        echo -e "  Status    : ${st_badge}"
+        echo -e "  Interface : ${BOLD}wg0${NC}"
+        echo -e "  Port      : ${BOLD}${port}${NC}"
+        echo -e "  Users     : ${BOLD}${count}${NC}"
     else
-        echo -e "  Engine Status : ${YELLOW}○ Not Installed${NC}"
+        echo -e "  Status    : ${RED}[Not Configured]${NC}"
     fi
 }
 
-cli_install_engine() {
-    echo ""
-    echo -e "${BOLD_BLUE}--- Deploy Dual-Stack WireGuard Server (wg0) ---${NC}"
+# --- Sub-Action: WireGuard Settings ---
+menu_wireguard_settings() {
+    IN_ACTION=1
     local port="" dns1="" dns2=""
-    read_tty "UDP Listening Port [1-65535] (default 51820): " port
-    port="${port:-51820}"
-    read_tty "Primary DNS (default 1.1.1.1): " dns1
-    dns1="${dns1:-1.1.1.1}"
-    read_tty "Secondary DNS (default 8.8.8.8): " dns2
-    dns2="${dns2:-8.8.8.8}"
+    local cur_port
+    cur_port="$(db_get port)"
+    cur_port="${cur_port:-51820}"
 
+    # Step 1: Port (1-65535)
+    clear
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}                WireGuard Settings                ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo ""
+    echo -e "  ${DIM}(Press Ctrl+C anytime to cancel)${NC}"
+    echo ""
+    local port_in=""
+    while true; do
+        read_tty "Enter WireGuard Port (1-65535) [default: ${cur_port}]: " port_in || { IN_ACTION=0; return 0; }
+        port_in="${port_in:-${cur_port}}"
+        if [[ "${port_in}" =~ ^[0-9]+$ ]] && (( port_in >= 1 && port_in <= 65535 )); then
+            port="${port_in}"
+            break
+        fi
+        echo -e "${RED}[✖] Invalid port. Must be between 1 and 65535.${NC}"
+    done
+
+    # Step 2: DNS
+    clear
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}                WireGuard Settings                ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo ""
+    echo -e "  ${CYAN}1.${NC} Cloudflare  (1.1.1.1 / 1.0.0.1)"
+    echo -e "  ${CYAN}2.${NC} Google      (8.8.8.8 / 8.8.4.4)"
+    echo -e "  ${CYAN}3.${NC} Quad9       (9.9.9.9 / 149.112.112.112)"
+    echo -e "  ${CYAN}4.${NC} OpenDNS     (208.67.222.222 / 208.67.220.220)"
+    echo -e "  ${CYAN}5.${NC} AdGuard     (94.140.14.14 / 94.140.15.15)"
+    echo -e "  ${CYAN}6.${NC} Custom DNS"
+    echo ""
+    local d_choice=""
+    while true; do
+        read_tty "Select DNS [default: 1]: " d_choice || { IN_ACTION=0; return 0; }
+        case "${d_choice:-1}" in
+            1) dns1="1.1.1.1"; dns2="1.0.0.1"; break ;;
+            2) dns1="8.8.8.8"; dns2="8.8.4.4"; break ;;
+            3) dns1="9.9.9.9"; dns2="149.112.112.112"; break ;;
+            4) dns1="208.67.222.222"; dns2="208.67.220.220"; break ;;
+            5) dns1="94.140.14.14"; dns2="94.140.15.15"; break ;;
+            6)
+                echo ""
+                local c1="" c2=""
+                while true; do
+                    read_tty "Enter Primary DNS IP: " c1 || { IN_ACTION=0; return 0; }
+                    if is_valid_ipv4 "${c1}"; then
+                        dns1="${c1}"
+                        break
+                    fi
+                    echo -e "${RED}[✖] Invalid IPv4 address.${NC}"
+                done
+                while true; do
+                    read_tty "Enter Secondary DNS IP [Enter to skip]: " c2 || { IN_ACTION=0; return 0; }
+                    if [[ -z "${c2}" ]]; then
+                        dns2="None"
+                        break
+                    elif is_valid_ipv4 "${c2}"; then
+                        dns2="${c2}"
+                        break
+                    fi
+                    echo -e "${RED}[✖] Invalid IPv4 address (or press Enter to skip).${NC}"
+                done
+                break
+                ;;
+            *) echo -e "${RED}[✖] Invalid option. Choose 1–6.${NC}" ;;
+        esac
+    done
+
+    IN_ACTION=0
     echo ""
     bash "${SCRIPT_DIR}/core/setup_server.sh" "${port}" "${dns1}" "${dns2}"
     pause_prompt
 }
 
-cli_add_peer() {
-    if ! is_engine_installed; then
-        echo -e "\n${RED}[✖] WireGuard server is not installed yet. Run Option 1 first.${NC}"
-        pause_prompt
-        return
-    fi
+# --- Sub-Action: Add WireGuard User ---
+action_add_user() {
+    IN_ACTION=1
+    clear
+    local def_user
+    def_user="$(cd "${SCRIPT_DIR}" && python3 -m core.db next-user 2>/dev/null || echo 'User1')"
+
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}                Add WireGuard User                ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
+    echo -e "  ${DIM}(Press Ctrl+C anytime to cancel)${NC}"
+    echo ""
+
     local name="" exp=""
-    read_tty "Peer Name (e.g. phone_1): " name
-    read_tty "Expiry Days (0 = Unlimited): " exp
-    exp="${exp:-0}"
+    while true; do
+        read_tty "Enter Username [default: ${def_user}]: " name || { IN_ACTION=0; return 0; }
+        name="${name:-${def_user}}"
+        if [[ ! "${name}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]]; then
+            echo -e "${RED}[✖] Invalid username. Use only letters, numbers, '-' or '_' (no spaces).${NC}"
+            continue
+        fi
+        local exists
+        exists="$(cd "${SCRIPT_DIR}" && python3 -c "import sys; from core.db import get_peer; print('1' if get_peer(sys.argv[1]) else '0')" "${name}")"
+        if [[ "${exists}" == "1" ]]; then
+            echo -e "${RED}[✖] User '${name}' already exists. Choose another username.${NC}"
+            continue
+        fi
+        break
+    done
 
-    if [[ -z "${name}" ]]; then
-        echo -e "${RED}[✖] Peer name is required.${NC}"
-        pause_prompt
-        return
-    fi
+    while true; do
+        read_tty "Enter Expiry Days [default: 0 (Unlimited)]: " exp || { IN_ACTION=0; return 0; }
+        exp="${exp:-0}"
+        if [[ "${exp}" =~ ^[0-9]+$ ]]; then
+            break
+        fi
+        echo -e "${RED}[✖] Expiry days must be a whole number (0 or higher).${NC}"
+    done
 
+    IN_ACTION=0
     local meta sys_name ip4 ip6
     meta="$(cd "${SCRIPT_DIR}" && python3 -c "
 import sys
@@ -140,26 +272,26 @@ from core.db import add_peer
 p = add_peer(sys.argv[1], exp_days=int(sys.argv[2]))
 print(p['system_name'], p['ip_v4'], p['ip_v6'])
 " "${name}" "${exp}")" || {
-        echo -e "${RED}[✖] Failed to register peer in database.${NC}"
+        echo -e "\n${RED}[✖] Failed to save user.${NC}"
         pause_prompt
-        return
+        return 0
     }
     read -r sys_name ip4 ip6 <<< "${meta}"
 
     local out pub
     out="$(bash "${SCRIPT_DIR}/core/peer_ops.sh" add_peer "${sys_name}" "${ip4}" "${ip6}")" || {
         (cd "${SCRIPT_DIR}" && python3 -c "import sys; from core.db import delete_peer; delete_peer(sys.argv[1])" "${sys_name}") || true
-        echo -e "${RED}[✖] Failed to configure WireGuard peer.${NC}"
+        echo -e "\n${RED}[✖] Failed to configure WireGuard user.${NC}"
         pause_prompt
-        return
+        return 0
     }
     pub="$(printf '%s\n' "${out}" | awk -F= '$1=="PUBKEY"{print $2; exit}')"
     (cd "${SCRIPT_DIR}" && python3 -c "import sys; from core.db import set_peer_pub_key; set_peer_pub_key(sys.argv[1], sys.argv[2])" "${sys_name}" "${pub}")
 
     local conf_file="${SCRIPT_DIR}/configs/${sys_name}.conf"
     echo ""
-    echo -e "${GREEN}[✔]${NC} Peer '${sys_name}' created (${ip4}, ${ip6})."
-    echo -e "    Config path: ${CYAN}${conf_file}${NC}"
+    echo -e "${GREEN}[✔]${NC} User '${sys_name}' created (${ip4})."
+    echo -e "    Config : ${CYAN}${conf_file}${NC}"
     if command -v qrencode >/dev/null 2>&1 && [[ -f "${conf_file}" ]]; then
         echo ""
         qrencode -t ansiutf8 < "${conf_file}"
@@ -167,44 +299,94 @@ print(p['system_name'], p['ip_v4'], p['ip_v6'])
     pause_prompt
 }
 
-cli_manage_peers() {
+resolve_user_input() {
+    local raw="$1"
+    (cd "${SCRIPT_DIR}" && python3 -c "
+import sys
+from core.db import get_peer, list_peers
+val = sys.argv[1].strip()
+if val.isdigit():
+    idx = int(val) - 1
+    users = list_peers()
+    if 0 <= idx < len(users):
+        print(users[idx]['system_name'])
+        sys.exit(0)
+p = get_peer(val)
+if p:
+    print(p['system_name'])
+    sys.exit(0)
+sys.exit(1)
+" "${raw}")
+}
+
+# --- Sub-Menu: User Manager ---
+menu_user_manager() {
     if ! is_engine_installed; then
-        echo -e "\n${RED}[✖] WireGuard server is not installed yet.${NC}"
-        pause_prompt
-        return
+        echo -e "\n${YELLOW}[!] WireGuard server is not configured yet. Opening WireGuard Settings...${NC}"
+        sleep 1
+        menu_wireguard_settings
+        return 0
     fi
 
     while true; do
         clear
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "${BOLD_BLUE}                    WireGuard Peers                           ${NC}"
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}              WireGuard User Manager              ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
         (cd "${SCRIPT_DIR}" && python3 -c "
+import time
 from core.db import list_peers
-peers = list_peers()
-if not peers:
-    print('  No peers created yet.')
+users = list_peers()
+now = int(time.time())
+if not users:
+    print('  No users yet. Select 1 to add your first user.')
 else:
-    print(f'  {\"#\":<3} {\"Peer\":<16} {\"IPv4\":<14} {\"Status\":<10}')
-    print('  ' + '-' * 50)
-    for i, p in enumerate(peers, 1):
-        print(f'  {i:<3} {p[\"system_name\"]:<16} {p[\"ip_v4\"]:<14} {p[\"status\"]:<10}')
+    print(f'  {\"#\":<3} {\"Username\":<14} {\"IPv4\":<14} {\"Status\":<10} {\"Expires\"}')
+    for i, u in enumerate(users, 1):
+        st = '[Active]' if u['status'] != 'paused' else '[Paused]'
+        exp = u['exp_ts']
+        if exp == 0:
+            exp_s = 'Unlimited'
+        elif exp < now:
+            exp_s = 'Expired'
+        else:
+            days = max(1, round((exp - now) / 86400))
+            exp_s = f'{days}d'
+        print(f'  {str(i)+\".\":<3} {u[\"system_name\"]:<14} {u[\"ip_v4\"]:<14} {st:<10} {exp_s}')
 ")
         echo ""
-        echo -e "  ${CYAN}1.${NC} Show Terminal QR Code for a Peer"
-        echo -e "  ${CYAN}2.${NC} Pause / Resume a Peer"
-        echo -e "  ${CYAN}3.${NC} Delete / Revoke a Peer"
+        echo -e "${DIM}--------------------------------------------------${NC}"
+        echo ""
+        echo -e "  ${CYAN}1.${NC} Add User"
+        echo -e "  ${CYAN}2.${NC} Show QR Code"
+        echo -e "  ${CYAN}3.${NC} Enable / Disable User"
+        echo -e "  ${CYAN}4.${NC} Delete User"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
+
         local sub=""
-        read_tty "Select option: " sub
+        read_tty "Select option [0-4]: " sub || return 0
         case "${sub}" in
-            1)
-                local target=""
-                read_tty "Enter peer name: " target
+            1) action_add_user ;;
+            2)
+                IN_ACTION=1
+                echo ""
+                local raw="" target=""
+                read_tty "Enter Username or # (Ctrl+C to cancel): " raw || { IN_ACTION=0; continue; }
+                IN_ACTION=0
+                [[ -z "${raw}" ]] && continue
+                target="$(resolve_user_input "${raw}" 2>/dev/null || true)"
+                if [[ -z "${target}" ]]; then
+                    echo -e "${RED}[✖] User '${raw}' not found.${NC}"
+                    pause_prompt
+                    continue
+                fi
                 local cf="${SCRIPT_DIR}/configs/${target}.conf"
                 if [[ -f "${cf}" ]] && command -v qrencode >/dev/null 2>&1; then
+                    echo ""
+                    echo -e "  User   : ${BOLD}${target}${NC}"
+                    echo -e "  Config : ${CYAN}${cf}${NC}"
                     echo ""
                     qrencode -t ansiutf8 < "${cf}"
                 else
@@ -212,123 +394,155 @@ else:
                 fi
                 pause_prompt
                 ;;
-            2)
-                local target=""
-                read_tty "Enter peer name to toggle: " target
-                if [[ -n "${target}" ]]; then
-                    local res new_st pub ip4 ip6
-                    res="$(cd "${SCRIPT_DIR}" && python3 -c "
+            3)
+                IN_ACTION=1
+                echo ""
+                local raw="" target=""
+                read_tty "Enter Username or # (Ctrl+C to cancel): " raw || { IN_ACTION=0; continue; }
+                IN_ACTION=0
+                [[ -z "${raw}" ]] && continue
+                target="$(resolve_user_input "${raw}" 2>/dev/null || true)"
+                if [[ -z "${target}" ]]; then
+                    echo -e "${RED}[✖] User '${raw}' not found.${NC}"
+                    pause_prompt
+                    continue
+                fi
+                local res new_st pub ip4 ip6
+                res="$(cd "${SCRIPT_DIR}" && python3 -c "
 import sys
 from core.db import get_peer, toggle_peer_status
 p = get_peer(sys.argv[1])
-if not p:
-    sys.exit(1)
 st = toggle_peer_status(sys.argv[1])
 print(st, p['pub_key'], p['ip_v4'], p['ip_v6'])
-" "${target}")" || { echo -e "${RED}[✖] Peer not found.${NC}"; pause_prompt; continue; }
-                    read -r new_st pub ip4 ip6 <<< "${res}"
-                    if [[ "${new_st}" == "paused" ]]; then
-                        bash "${SCRIPT_DIR}/core/peer_ops.sh" pause_peer "${pub}"
-                    else
-                        bash "${SCRIPT_DIR}/core/peer_ops.sh" resume_peer "${target}" "${pub}" "${ip4}" "${ip6}"
-                    fi
-                    echo -e "${GREEN}[✔]${NC} Peer '${target}' is now ${new_st}."
+" "${target}")"
+                read -r new_st pub ip4 ip6 <<< "${res}"
+                if [[ "${new_st}" == "paused" ]]; then
+                    bash "${SCRIPT_DIR}/core/peer_ops.sh" pause_peer "${pub}"
+                else
+                    bash "${SCRIPT_DIR}/core/peer_ops.sh" resume_peer "${target}" "${pub}" "${ip4}" "${ip6}"
                 fi
+                echo -e "${GREEN}[✔]${NC} User '${target}' is now ${new_st}."
                 pause_prompt
                 ;;
-            3)
-                local target=""
-                read_tty "Enter peer name to delete: " target
-                if [[ -n "${target}" ]]; then
-                    local pub
-                    pub="$(cd "${SCRIPT_DIR}" && python3 -c "
-import sys
-from core.db import get_peer, delete_peer
-p = get_peer(sys.argv[1])
-if not p:
-    sys.exit(1)
-print(p['pub_key'])
-delete_peer(sys.argv[1])
-" "${target}")" || { echo -e "${RED}[✖] Peer not found.${NC}"; pause_prompt; continue; }
-                    bash "${SCRIPT_DIR}/core/peer_ops.sh" delete_peer "${target}" "${pub}"
+            4)
+                IN_ACTION=1
+                echo ""
+                local raw="" target="" conf=""
+                read_tty "Enter Username or # to delete (Ctrl+C to cancel): " raw || { IN_ACTION=0; continue; }
+                [[ -z "${raw}" ]] && { IN_ACTION=0; continue; }
+                target="$(resolve_user_input "${raw}" 2>/dev/null || true)"
+                if [[ -z "${target}" ]]; then
+                    IN_ACTION=0
+                    echo -e "${RED}[✖] User '${raw}' not found.${NC}"
+                    pause_prompt
+                    continue
                 fi
-                pause_prompt
+                read_tty "Delete user '${target}'? [y/N]: " conf || { IN_ACTION=0; continue; }
+                IN_ACTION=0
+                case "${conf}" in
+                    [Yy]|[Yy][Ee][Ss])
+                        local pub
+                        pub="$(cd "${SCRIPT_DIR}" && python3 -c "import sys; from core.db import get_peer, delete_peer; p = get_peer(sys.argv[1]); print(p['pub_key'] if p else ''); delete_peer(sys.argv[1])" "${target}")"
+                        bash "${SCRIPT_DIR}/core/peer_ops.sh" delete_peer "${target}" "${pub}"
+                        pause_prompt
+                        ;;
+                esac
                 ;;
-            0|"") return ;;
+            0|"") return 0 ;;
             *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
         esac
     done
 }
 
-# Rule 9: Lightweight Web Panel delegation
-menu_web_panel() {
-    if command -v bf-panel >/dev/null 2>&1; then
-        if has_tty; then
-            bf-panel </dev/tty
+toggle_wireguard_service() {
+    if ! is_engine_installed; then
+        menu_wireguard_settings
+        return 0
+    fi
+    if is_wg_up; then
+        systemctl stop wg-quick@wg0 2>/dev/null || wg-quick down wg0 2>/dev/null || true
+        echo -e "\n${YELLOW}[!] WireGuard stopped.${NC}"
+    else
+        systemctl start wg-quick@wg0 2>/dev/null || wg-quick up wg0 2>/dev/null || true
+        sleep 1
+        if is_wg_up; then
+            echo -e "\n${GREEN}[✔] WireGuard started.${NC}"
         else
-            bf-panel
+            echo -e "\n${RED}[✖] WireGuard failed to start.${NC}"
+            journalctl -u wg-quick@wg0 -n 15 --no-pager 2>/dev/null || true
         fi
-        restore_tty
-        return
+    fi
+    pause_prompt
+}
+
+menu_update_wireguard() {
+    clear
+    local latest_ver=""
+    latest_ver="$(curl -fsSL --max-time 6 "${WG_VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+    latest_ver="${latest_ver:-${WG_VERSION}}"
+
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo ""
+
+    if [[ "${WG_VERSION}" == "${latest_ver}" ]]; then
+        echo -e "  Status          : ${GREEN}Up to date${NC}"
+        echo -e "  Current Version : ${BOLD}${WG_VERSION}${NC}"
+        echo -e "  Latest Version  : ${BOLD}${latest_ver}${NC}"
+        pause_prompt
+        return 0
     fi
 
+    echo -e "  Status          : ${GREEN}Already installed${NC}"
+    echo -e "  Current Version : ${BOLD}${WG_VERSION}${NC}"
+    echo -e "  Latest Version  : ${CYAN}${BOLD}${latest_ver}${NC}"
     echo ""
-    echo -e "${YELLOW}[i] The unified BlueFalcon Web Panel (bf-panel) is not installed yet.${NC}"
-    local ans=""
-    read_tty "Install BlueFalcon Server Panel now? [Y/n]: " ans
-    case "${ans:-Y}" in
-        [Nn]*) return ;;
+
+    local upd=""
+    read_tty "Update BlueFalcon Server WireGuard to ${latest_ver}? [Y/n]: " upd || return 0
+    case "${upd:-Y}" in
+        [Nn]*) return 0 ;;
         *)
-            local tmp
-            tmp="$(mktemp /tmp/bf-panel-XXXXXX.sh)"
-            if curl -fsSL --max-time 20 "${PANEL_INSTALLER_URL}" -o "${tmp}"; then
-                chmod +x "${tmp}"
-                if has_tty; then
-                    bash "${tmp}" </dev/tty
-                else
-                    bash "${tmp}"
-                fi
-                rm -f "${tmp}"
-                restore_tty
+            echo ""
+            BF_NO_LAUNCH=1 BF_NON_INTERACTIVE=1 bash "${INSTALL_DIR}/install.sh"
+            pause_prompt
+            if has_tty; then
+                exec "${INSTALL_DIR}/cli.sh" </dev/tty
             else
-                rm -f "${tmp}"
-                echo -e "${RED}[✖] Failed to download Web Panel installer.${NC}"
-                pause_prompt
+                exec "${INSTALL_DIR}/cli.sh"
             fi
             ;;
     esac
 }
 
 show_help() {
-    echo "BlueFalcon Server WireGuard CLI (${WG_VERSION})"
+    echo "BlueFalcon Server WireGuard (${WG_VERSION})"
     echo ""
     echo "Usage: bf-wg [command]"
     echo ""
     echo "Commands:"
-    echo "  (no args)   Open interactive WireGuard management menu"
-    echo "  status      Show WireGuard engine status & port"
+    echo "  (no args)   Open interactive WireGuard menu"
+    echo "  status      Show WireGuard status & user count"
     echo "  version     Show installed version"
     echo "  help        Show this help message"
 }
 
 show_main_menu() {
     clear
-    echo -e "${BOLD_BLUE}==============================================================${NC}"
-    echo -e "${BOLD_BLUE}        🦅 BlueFalcon Server WireGuard (${WG_VERSION})          ${NC}"
-    echo -e "${BOLD_BLUE}==============================================================${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
-    print_status_summary
+    print_status_block
     echo ""
-    echo -e "  ${DIM}--------------------------------------------------------------${NC}"
-    echo -e "  ${CYAN}1.${NC} Install / Reconfigure WireGuard Server (wg0)"
-    echo -e "  ${CYAN}2.${NC} Add Peer (with QR Code)"
-    echo -e "  ${CYAN}3.${NC} Manage Peers (List / QR / Pause / Delete)"
-    echo -e "  ${CYAN}4.${NC} Restart WireGuard Service"
-    echo -e "  ${CYAN}5.${NC} Remove WireGuard Server Engine"
-    echo -e "  ${DIM}--------------------------------------------------------------${NC}"
-    echo -e "  ${CYAN}6.${NC} Web Panel (${CYAN}bf-panel${NC})"
-    echo -e "  ${CYAN}7.${NC} Update Server WireGuard"
-    echo -e "  ${CYAN}8.${NC} Uninstall Server WireGuard"
+    echo -e "${DIM}--------------------------------------------------${NC}"
+    echo ""
+    echo -e "  ${CYAN}1.${NC} User Manager"
+    echo -e "  ${CYAN}2.${NC} Start / Stop WireGuard"
+    echo -e "  ${CYAN}3.${NC} WireGuard Settings"
+    echo -e "  ${CYAN}4.${NC} Update WireGuard"
+    echo -e "  ${CYAN}5.${NC} Uninstall WireGuard"
     echo -e "  ${CYAN}0.${NC} Exit"
     echo ""
 }
@@ -345,9 +559,11 @@ main() {
             ;;
         status)
             echo ""
-            echo -e "${BOLD_BLUE}BlueFalcon Server WireGuard (${WG_VERSION}) — Status${NC}"
+            echo -e "${BOLD_BLUE}==================================================${NC}"
+            echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+            echo -e "${BOLD_BLUE}==================================================${NC}"
             echo ""
-            print_status_summary
+            print_status_block
             echo ""
             exit 0
             ;;
@@ -362,34 +578,16 @@ main() {
     require_root
 
     while true; do
+        IN_ACTION=0
         show_main_menu
         local choice=""
-        read_tty "Select option [0-8]: " choice
+        read_tty "Select option [0-5]: " choice || exit 130
         case "${choice}" in
-            1) cli_install_engine ;;
-            2) cli_add_peer ;;
-            3) cli_manage_peers ;;
-            4)
-                systemctl restart wg-quick@wg0 2>/dev/null || true
-                echo -e "\n${GREEN}[✔]${NC} WireGuard service restarted."
-                pause_prompt
-                ;;
+            1) menu_user_manager ;;
+            2) toggle_wireguard_service ;;
+            3) menu_wireguard_settings ;;
+            4) menu_update_wireguard ;;
             5)
-                local c=""
-                read_tty "Remove WireGuard server (wg0) and all peer configs? [y/N]: " c
-                case "${c}" in
-                    [Yy]|[Yy][Ee][Ss]) bash "${SCRIPT_DIR}/core/peer_ops.sh" purge_engine ;;
-                    *) echo -e "${CYAN}[i]${NC} Cancelled." ;;
-                esac
-                pause_prompt
-                ;;
-            6) menu_web_panel ;;
-            7)
-                echo ""
-                BF_NO_LAUNCH=1 BF_NON_INTERACTIVE=1 bash "${INSTALL_DIR}/install.sh"
-                pause_prompt
-                ;;
-            8)
                 if [[ -x "${INSTALL_DIR}/uninstall.sh" ]]; then
                     if has_tty; then
                         bash "${INSTALL_DIR}/uninstall.sh" </dev/tty
@@ -403,7 +601,7 @@ main() {
                 fi
                 ;;
             0)
-                echo -e "\n${GREEN}[✔]${NC} Exiting bf-wg.\n"
+                echo -e "\nBye! Run '${CYAN}bf-wg${NC}' anytime.\n"
                 exit 0
                 ;;
             *)

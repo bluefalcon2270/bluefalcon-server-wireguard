@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.3] - 2026-12-15
+### Changed
+- Unified WireGuard install and uninstall: `install.sh` guides through Port (`1–65535`) and 6 DNS presets (including Custom DNS with required primary and optional secondary), deploys `wg0` immediately, and auto-opens `bf-wg`; `uninstall.sh` removes `wg0` and CLI together while strictly preserving WARP (`wgcf`).
+- Redesigned `bf-wg` (`cli.sh`) to the unified 50-char layout (`Port : 51820`), consistent `User` terminology, `User Manager` (auto-defaulting `User1`, `User2`, ..., QR code display, row-number or username selection, and `Ctrl+C` canceling only the active sub-action).
+- Updated `core/setup_server.sh` and `core/peer_ops.sh` (`rebuild_peer`) to preserve existing users in `wg0.conf` and automatically regenerate all `.conf` files when WireGuard Settings (Port/DNS) change.
+
 ## [v1.2] - 2026-12-15
 ### Fixed
 - Guarded `systemctl restart bluefalcon-panel` in `install.sh` and `uninstall.sh` with `BF_FROM_PANEL != 1` so installing or uninstalling from the Web Panel `+ Add Module` store completes cleanly with exit code `0` instead of receiving `SIGTERM` mid-script.

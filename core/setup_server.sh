@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Dual-Stack Server Engine Installer
-# Version: v1.1
+# Version: v1.3
 # Usage: setup_server.sh [port] [dns1] [dns2]
 # ==============================================================================
 
@@ -97,6 +97,19 @@ if command -v crontab >/dev/null 2>&1; then
 fi
 
 (cd "${MODULE_DIR}" && python3 -m core.db set-install "${PORT}" "${DNS1}" "${DNS2}" "${PUBLIC_IP}" 1)
+
+# Preserve existing users in wg0.conf and regenerate their .conf files with updated Port/DNS
+REBUILT=0
+while IFS=$'\t' read -r u_name u_v4 u_v6 u_status; do
+    [[ -z "${u_name}" ]] && continue
+    bash "${SCRIPT_DIR}/peer_ops.sh" rebuild_peer "${u_name}" "${u_v4}" "${u_v6}" "${u_status}" >/dev/null 2>&1 || true
+    ((REBUILT++))
+done < <(cd "${MODULE_DIR}" && python3 -m core.db list-rebuild 2>/dev/null || true)
+
+if (( REBUILT > 0 )); then
+    echo -e "${CYAN}[i]${NC} Updated ${REBUILT} existing user config(s) with current Port/DNS."
+    echo -e "    Users must re-import their .conf or re-scan QR if Port or DNS changed."
+fi
 
 systemctl enable wg-quick@wg0 >/dev/null 2>&1 || true
 systemctl restart wg-quick@wg0
