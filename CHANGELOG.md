@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.2] - 2026-12-15
+### Fixed
+- Guarded `systemctl restart bluefalcon-panel` in `install.sh` and `uninstall.sh` with `BF_FROM_PANEL != 1` so installing or uninstalling from the Web Panel `+ Add Module` store completes cleanly with exit code `0` instead of receiving `SIGTERM` mid-script.
+
 ## [v1.1] - 2026-12-15
 ### Added
 - Built isolated SQLite database layer (`core/db.py`) with collision-free dual-stack peer IP allocation, `wg show wg0 dump` live traffic/speed/handshake parser & SVG QR helper (`core/service.py`), and hourly expiry enforcer (`core/expiry.py`).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.1
+# Version: v1.2
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly PANEL_INSTALLER_URL="https://raw.githubusercontent.com/bluefalcon2270/b
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.1"
+    WG_VERSION="v1.2"
 fi
 readonly WG_VERSION
 

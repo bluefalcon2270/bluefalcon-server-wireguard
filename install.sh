@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Installer
-# Version: v1.1
+# Version: v1.2
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -12,7 +12,7 @@ readonly WG_REPO="https://github.com/bluefalcon2270/bluefalcon-server-wireguard.
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.1"
+readonly FALLBACK_VERSION="v1.2"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -92,8 +92,8 @@ configure_shortcuts_and_panel() {
 
     (cd "${INSTALL_DIR}" && python3 -m core.db get is_installed >/dev/null 2>&1) || true
 
-    # Rule 9: Reload unified Web Panel if active so WireGuard tab mounts automatically
-    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
+    # Rule 9: Reload unified Web Panel when installed from CLI (Panel Core handles its own reload when BF_FROM_PANEL=1)
+    if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
         echo -e "${CYAN}[*]${NC} Active BlueFalcon Web Panel detected — reloading to mount WireGuard tab..."
         systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
     fi
