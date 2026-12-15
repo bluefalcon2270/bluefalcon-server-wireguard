@@ -5,7 +5,7 @@
 **Dedicated dual-stack WireGuard server installer, CLI manager, QR generator, and drop-in Web Panel plugin for Linux VPS. Part of BlueFalcon Server Suite.**
 
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
-![Version](https://img.shields.io/badge/Version-v1.4-007AFF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.5-007AFF?style=flat-square)
 [![Suite](https://img.shields.io/badge/Part%20of-BlueFalcon%20Server%20Suite-0ea5e9?style=flat-square)](https://github.com/bluefalcon2270/bluefalcon-server-suite)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 

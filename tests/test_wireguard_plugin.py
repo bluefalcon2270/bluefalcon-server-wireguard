@@ -152,9 +152,29 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/"):
         assert client.get(prefix).status_code == 200
 
-    # WireGuard install validation & peer CRUD
+    # WireGuard install validation, UDP conflict guard, & user CRUD
     assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400
+    assert client.post("/wireguard/api/install", json={"port": 51820, "dns": "bad-ip"}).status_code == 400
+
+    # Cross-tool UDP port conflict with OpenVPN returns HTTP 409
+    ovpn_mod_db = modules_root / "openvpn" / "data" / "openvpn.db"
+    ovpn_mod_db.parent.mkdir(parents=True, exist_ok=True)
+    oconn = sqlite3.connect(str(ovpn_mod_db))
+    oconn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY, protocol TEXT, port INTEGER, is_installed INTEGER)")
+    oconn.execute("INSERT INTO settings (id, protocol, port, is_installed) VALUES (1, 'udp', 1194, 1)")
+    oconn.commit()
+    oconn.close()
+    conflict_res = client.post("/wireguard/api/install", json={"port": 1194, "dns": "1.1.1.1"})
+    assert conflict_res.status_code == 409
+    assert "OpenVPN" in conflict_res.get_json()["error"]
+
     update_settings(wg_db, port=51820, is_installed=1)
+    wg_page = client.get("/wireguard/")
+    assert wg_page.status_code == 200
+    assert b"Add New User" in wg_page.data
+    assert b'value="User1"' in wg_page.data
+    assert b"51820/UDP" not in wg_page.data
+    assert b"WireGuard Settings" in wg_page.data
 
     add_res = client.post(
         "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14}

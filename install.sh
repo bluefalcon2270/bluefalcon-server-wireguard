@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.4
+# Version: v1.5
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.4"
+readonly FALLBACK_VERSION="v1.5"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -77,6 +77,23 @@ is_valid_ipv4() {
     for o in "${octs[@]}"; do
         (( o >= 0 && o <= 255 )) || return 1
     done
+    return 0
+}
+
+check_wg_port_conflict() {
+    local port="$1"
+    if [[ -f /opt/bluefalcon/openvpn/data/openvpn.db ]] && command -v python3 >/dev/null 2>&1; then
+        local ovpn_match
+        ovpn_match="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/opt/bluefalcon/openvpn/data/openvpn.db'); r=c.execute('SELECT protocol,port,is_installed FROM settings WHERE id=1').fetchone(); print('1' if (r and r[2]==1 and str(r[0]).lower()=='udp' and str(r[1])==sys.argv[1]) else '0')" "${port}" 2>/dev/null || echo '0')"
+        if [[ "${ovpn_match}" == "1" ]]; then
+            echo "Port ${port}/udp is already in use by BlueFalcon Server OpenVPN."
+            return 1
+        fi
+    fi
+    if command -v ss >/dev/null 2>&1 && ss -ulnH 2>/dev/null | awk '{print $4}' | grep -qE ":${port}$"; then
+        echo "Port ${port}/udp is already in use by another running service."
+        return 1
+    fi
     return 0
 }
 
@@ -156,11 +173,15 @@ collect_wg_config() {
     echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${ver})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
-    local port_in=""
+    local port_in="" port_err=""
     while true; do
         read_tty "Enter WireGuard Port (1-65535) [default: 51820]: " port_in
         port_in="${port_in:-51820}"
         if [[ "${port_in}" =~ ^[0-9]+$ ]] && (( port_in >= 1 && port_in <= 65535 )); then
+            if ! port_err="$(check_wg_port_conflict "${port_in}")"; then
+                echo -e "${RED}[✖] ${port_err} Choose another port.${NC}"
+                continue
+            fi
             CFG_PORT="${port_in}"
             break
         fi

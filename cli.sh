@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.4
+# Version: v1.5
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.4"
+    WG_VERSION="v1.5"
 fi
 readonly WG_VERSION
 
@@ -157,11 +157,19 @@ menu_wireguard_settings() {
     echo ""
     echo -e "  ${DIM}(Press Ctrl+C anytime to cancel)${NC}"
     echo ""
-    local port_in=""
+    local ign_port=""
+    if is_engine_installed; then
+        ign_port="${cur_port}"
+    fi
+    local port_in="" port_err=""
     while true; do
         read_tty "Enter WireGuard Port (1-65535) [default: ${cur_port}]: " port_in || { IN_ACTION=0; return 0; }
         port_in="${port_in:-${cur_port}}"
         if [[ "${port_in}" =~ ^[0-9]+$ ]] && (( port_in >= 1 && port_in <= 65535 )); then
+            if ! port_err="$(cd "${SCRIPT_DIR}" && python3 -m core.ports "${port_in}" "${ign_port}" 2>&1)"; then
+                echo -e "${RED}[✖] ${port_err} Choose another port.${NC}"
+                continue
+            fi
             port="${port_in}"
             break
         fi

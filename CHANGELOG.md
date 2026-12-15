@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.5] - 2026-12-15
+### Added
+- **Cross-Tool UDP Port-Conflict Guard (`core/ports.py`):** Blocks picking a UDP port already used by OpenVPN (when running on UDP) or any live UDP socket across `install.sh`, `cli.sh`, `core/setup_server.sh`, and Web Panel `/wireguard/api/install` (returns HTTP `409`).
+- **Web Panel Parity:** Standardized all UI text to `User`, displayed port cleanly (`51820` without `/UDP`), prefilled default usernames (`User1`, `User2`, ...) with strict input validation, added all 6 DNS presets + Custom DNS (optional secondary), and added an inline **WireGuard Settings** editor on the installed view.
+
+### Fixed
+- Fixed `core/setup_server.sh` DNS2 sanitization so `"None"` (when secondary DNS is skipped) is preserved cleanly instead of being stripped to `"e"`.
+
 ## [v1.4] - 2026-12-15
 ### Added
 - Added **2. Download Configs** to `WireGuard User Manager` (`cli.sh` + `core/share_server.py`) launching a temporary tokenized Python HTTP server with automatic UFW port cleanup, listing unique `.conf` download links for every user, and supporting single-user (`#`) or all-user (`A`) download QR codes alongside **3. Show Direct QR Code**.

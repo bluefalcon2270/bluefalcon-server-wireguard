@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import ipaddress
 import subprocess
 import sys
 import time
@@ -37,7 +38,16 @@ def _import_isolated_core():
         sys.modules[pkg_name] = pkg
     db_mod = importlib.import_module(f"{pkg_name}.db")
     svc_mod = importlib.import_module(f"{pkg_name}.service")
-    return db_mod, svc_mod
+    ports_mod = importlib.import_module(f"{pkg_name}.ports")
+    return db_mod, svc_mod, ports_mod
+
+
+def _is_valid_ipv4(val: str) -> bool:
+    try:
+        ipaddress.IPv4Address(val)
+        return True
+    except ValueError:
+        return False
 
 
 def _format_bytes(num: int | float) -> str:
@@ -52,10 +62,11 @@ def _format_bytes(num: int | float) -> str:
 def create_blueprint(app: Flask) -> Blueprint:
     bf_ext = app.extensions["bluefalcon"]
     login_required = bf_ext["login_required"]
-    db_mod, svc_mod = _import_isolated_core()
+    db_mod, svc_mod, ports_mod = _import_isolated_core()
 
     db_path = Path(app.config.get("BF_WG_DB_PATH") or (MODULE_DIR / "data" / "wireguard.db"))
     configs_dir = Path(app.config.get("BF_WG_CONFIGS_DIR") or CONFIGS_DIR)
+    modules_root = Path(app.config.get("BF_MODULES_ROOT") or "/opt/bluefalcon")
     db_mod.init_db(db_path)
 
     bp = Blueprint(
@@ -79,6 +90,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             wg=wg_settings,
             peers=peers,
             traffic=traffic,
+            default_username=db_mod.next_default_username(db_path),
             now_ts=int(time.time()),
         )
 
@@ -88,7 +100,8 @@ def create_blueprint(app: Flask) -> Blueprint:
         payload = request.get_json(silent=True) or request.form
         port_raw = str(payload.get("port") or "51820").strip()
         dns1 = str(payload.get("dns") or "1.1.1.1").strip()
-        dns2 = str(payload.get("dns2") or "8.8.8.8").strip()
+        dns2_raw = str(payload.get("dns2") if payload.get("dns2") is not None else "1.0.0.1").strip()
+        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
 
         try:
             port = int(port_raw)
@@ -96,10 +109,24 @@ def create_blueprint(app: Flask) -> Blueprint:
                 raise ValueError
         except ValueError:
             return jsonify({"ok": False, "error": "Port must be between 1 and 65535."}), 400
+        if not _is_valid_ipv4(dns1):
+            return jsonify({"ok": False, "error": "Primary DNS must be a valid IPv4 address."}), 400
+        if dns2 != "None" and not _is_valid_ipv4(dns2):
+            return jsonify({"ok": False, "error": "Secondary DNS must be a valid IPv4 address or left blank."}), 400
+
+        cur = db_mod.get_settings(db_path)
+        ign_port = cur.get("port") if cur.get("is_installed") == 1 else None
+        conflict = ports_mod.check_udp_port_conflict(
+            port,
+            modules_root=modules_root,
+            ignore_current_port=ign_port,
+        )
+        if conflict:
+            return jsonify({"ok": False, "error": conflict}), 409
 
         runner = current_app.extensions["bluefalcon"]["runner"]
         ok, msg = runner.start_command(
-            title=f"Deploy WireGuard Server (UDP :{port})",
+            title=f"Configure WireGuard Server (:{port})",
             cmd=["bash", str(SETUP_SCRIPT), str(port), dns1, dns2],
             reload_panel_on_success=False,
         )
@@ -120,7 +147,9 @@ def create_blueprint(app: Flask) -> Blueprint:
     @login_required
     def api_add_peer():
         payload = request.get_json(silent=True) or request.form
-        name = str(payload.get("name") or "").strip()
+        name = str(payload.get("name") or "").strip() or db_mod.next_default_username(db_path)
+        if not db_mod.VALID_NAME_RE.match(name):
+            return jsonify({"ok": False, "error": "Invalid username. Use only letters, numbers, '-' or '_' (no spaces)."}), 400
         try:
             exp_days = max(0, int(payload.get("exp_days") or 0))
         except ValueError:
@@ -140,7 +169,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             )
             if res.returncode != 0:
                 db_mod.delete_peer(peer["system_name"], db_path=db_path)
-                return jsonify({"ok": False, "error": res.stderr or "Failed to create peer."}), 500
+                return jsonify({"ok": False, "error": res.stderr or "Failed to create user."}), 500
             for line in (res.stdout or "").splitlines():
                 if line.startswith("PUBKEY="):
                     db_mod.set_peer_pub_key(
@@ -155,7 +184,7 @@ def create_blueprint(app: Flask) -> Blueprint:
     def api_toggle(system_name: str):
         peer = db_mod.get_peer(system_name, db_path=db_path)
         if not peer:
-            return jsonify({"ok": False, "error": "Peer not found."}), 404
+            return jsonify({"ok": False, "error": "User not found."}), 404
         new_status = db_mod.toggle_peer_status(system_name, db_path=db_path)
         if PEER_OPS.is_file() and peer.get("pub_key"):
             if new_status == "paused":
@@ -187,7 +216,7 @@ def create_blueprint(app: Flask) -> Blueprint:
     def api_revoke(system_name: str):
         peer = db_mod.get_peer(system_name, db_path=db_path)
         if not peer:
-            return jsonify({"ok": False, "error": "Peer not found."}), 404
+            return jsonify({"ok": False, "error": "User not found."}), 404
         if PEER_OPS.is_file():
             subprocess.run(
                 ["bash", str(PEER_OPS), "delete_peer", system_name, peer.get("pub_key") or ""],
