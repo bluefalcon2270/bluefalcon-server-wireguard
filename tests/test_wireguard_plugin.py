@@ -145,10 +145,10 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dashboard sidebar shows all 5 tabs + persistent "+" Add Module
+    # Dashboard sidebar shows all installed tabs + persistent Add Tools CTA
     dash = client.get("/dashboard")
     assert dash.status_code == 200
-    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"Xray", b"Add Module"):
+    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Xray", b"Add Tools"):
         assert label in dash.data
 
     # Every module page responds 200 cleanly side-by-side
