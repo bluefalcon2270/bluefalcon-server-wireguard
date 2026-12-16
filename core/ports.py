@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -94,10 +95,24 @@ def check_udp_port_conflict(
     return None
 
 
+def pick_random_free_udp_port(modules_root: Path = Path("/opt/bluefalcon")) -> int:
+    """Pick a random free high UDP port in [10000, 60000] avoiding WireGuard/OpenVPN/AmneziaWG/Xray/sockets."""
+    for _ in range(120):
+        cand = 10000 + secrets.randbelow(50001)
+        if 51820 <= cand <= 51830:
+            continue
+        if check_udp_port_conflict(cand, modules_root=modules_root) is None:
+            return cand
+    return 45678
+
+
 def _cli_main(argv: list[str]) -> int:
     if len(argv) < 2:
-        print("Usage: python3 -m core.ports <port> [ignore_port]")
+        print("Usage: python3 -m core.ports <port|random> [ignore_port]")
         return 2
+    if argv[1].strip().lower() == "random":
+        print(pick_random_free_udp_port())
+        return 0
     try:
         port = int(argv[1])
     except ValueError:

@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.11] - 2026-12-16
+### Changed
+- **Random Free UDP Port Default (`core/ports.py`, `install.sh`, `panel_plugin/routes.py`, `panel_plugin/templates/wireguard.html`):** Pre-fills a real conflict-free random UDP port (`10000–60000`, avoiding `51820–51830`) with a `↻` re-roll button instead of fixed `51820` (still editable to any port).
+
 ## [v1.10] - 2026-12-16
 ### Added
 - **AmneziaWG UDP Port-Conflict Guard (`core/ports.py`):** Checks `/opt/bluefalcon/amneziawg/data/amneziawg.db` so WireGuard UDP port selection never collides with BlueFalcon Server AmneziaWG.

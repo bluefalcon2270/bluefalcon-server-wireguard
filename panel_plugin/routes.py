@@ -85,9 +85,15 @@ def create_blueprint(app: Flask) -> Blueprint:
         wg_settings = db_mod.get_settings(db_path)
         peers = db_mod.list_peers(db_path)
         traffic = svc_mod.collect_peer_traffic(db_path=db_path)
+        suggested_port = (
+            wg_settings.get("port")
+            if wg_settings.get("is_installed") == 1
+            else ports_mod.pick_random_free_udp_port(modules_root=modules_root)
+        )
         return render_template(
             "wireguard.html",
             wg=wg_settings,
+            suggested_port=suggested_port,
             peers=peers,
             traffic=traffic,
             default_username=db_mod.next_default_username(db_path),

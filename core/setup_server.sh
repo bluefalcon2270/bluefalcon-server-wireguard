@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Dual-Stack Server Engine Installer
-# Version: v1.10
+# Version: v1.11
 # Usage: setup_server.sh [port] [dns1] [dns2]
 # ==============================================================================
 

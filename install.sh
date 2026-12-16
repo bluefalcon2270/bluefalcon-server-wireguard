@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.10
+# Version: v1.11
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.10"
+readonly FALLBACK_VERSION="v1.11"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -181,10 +181,12 @@ collect_wg_config() {
     echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${ver})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
+    local def_port=""
+    def_port="$(python3 -c "import secrets; p=10000+secrets.randbelow(50001); print(p+100 if 51820<=p<=51830 else p)" 2>/dev/null || echo 45678)"
     local port_in="" port_err=""
     while true; do
-        read_tty "Enter WireGuard Port (1-65535) [default: 51820]: " port_in
-        port_in="${port_in:-51820}"
+        read_tty "Enter WireGuard Port (1-65535) [default: ${def_port}]: " port_in
+        port_in="${port_in:-${def_port}}"
         if [[ "${port_in}" =~ ^[0-9]+$ ]] && (( port_in >= 1 && port_in <= 65535 )); then
             if ! port_err="$(check_wg_port_conflict "${port_in}")"; then
                 echo -e "${RED}[✖] ${port_err} Choose another port.${NC}"
