@@ -77,6 +77,13 @@ def check_udp_port_conflict(
     ):
         return f"Port {port}/udp is already in use by BlueFalcon Server OpenVPN."
 
+    awg_row = _read_sqlite_single(
+        modules_root / "amneziawg" / "data" / "amneziawg.db",
+        "SELECT port, is_installed FROM settings WHERE id = 1",
+    )
+    if awg_row and int(awg_row[1]) == 1 and int(awg_row[0]) == int(port):
+        return f"Port {port}/udp is already in use by BlueFalcon Server AmneziaWG."
+
     xui_conflict = _check_xui_udp_port(int(port))
     if xui_conflict:
         return xui_conflict

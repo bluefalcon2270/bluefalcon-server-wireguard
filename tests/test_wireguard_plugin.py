@@ -105,6 +105,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         "warp": GITHUB_ROOT / "12- BlueFalcon Server WARP",
         "openvpn": GITHUB_ROOT / "13- BlueFalcon Server OpenVPN",
         "wireguard": REPO_ROOT,
+        "amneziawg": GITHUB_ROOT / "18- BlueFalcon Server AmneziaWG",
         "xray": GITHUB_ROOT / "16- BlueFalcon Server Xray",
     }
     expected_ids = []

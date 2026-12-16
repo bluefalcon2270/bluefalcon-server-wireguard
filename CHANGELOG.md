@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.10] - 2026-12-16
+### Added
+- **AmneziaWG UDP Port-Conflict Guard (`core/ports.py`):** Checks `/opt/bluefalcon/amneziawg/data/amneziawg.db` so WireGuard UDP port selection never collides with BlueFalcon Server AmneziaWG.
+- Expanded ecosystem integration test (`tests/test_wireguard_plugin.py`) to verify all **6** BlueFalcon plugins (`essentials`, `warp`, `openvpn`, `wireguard`, `amneziawg`, `xray`) mount side-by-side cleanly with zero collisions.
+
 ## [v1.9] - 2026-12-15
 ### Added
 - **3X-UI / Server Xray UDP Port-Conflict Guard (`core/ports.py` & `install.sh`):** Checks `/etc/x-ui/x-ui.db` active inbounds (such as Hysteria2) so WireGuard UDP port selection never collides with Xray.
