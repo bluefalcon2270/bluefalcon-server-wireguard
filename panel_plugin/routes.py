@@ -262,7 +262,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         if not conf_file.is_file():
             abort(404)
         srv_name = svc_mod.get_server_display_name()
-        dl_name = f"{srv_name} - {peer['display_name']}.conf"
+        dl_name = svc_mod.build_safe_conf_filename(srv_name, peer["display_name"])
         return send_file(str(conf_file), as_attachment=True, download_name=dl_name)
 
     return bp

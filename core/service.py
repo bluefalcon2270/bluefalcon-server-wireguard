@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -36,6 +37,35 @@ def get_server_display_name() -> str:
         except Exception:  # noqa: BLE001
             pass
     return socket.gethostname() or "BlueFalcon"
+
+
+def build_safe_conf_filename(server_name: str, display_name: str, tag: str = "") -> str:
+    """Return a strict WireGuard client-compatible .conf filename (<=15-char lowercase [a-z0-9_-] stem)."""
+    clean_user = re.sub(r"[^a-z0-9_-]+", "", (display_name or "").lower()).strip("_-") or "user"
+    clean_srv = re.sub(r"[^a-z0-9]+", "", (server_name or "").lower())
+    clean_tag = re.sub(r"[^a-z0-9]+", "", (tag or "").lower())
+
+    user_part = clean_user[:15]
+    parts: list[str] = []
+    if clean_srv:
+        parts.append(clean_srv)
+    if clean_tag:
+        parts.append(clean_tag)
+    parts.append(user_part)
+    full = "-".join(parts)
+    if len(full) <= 15:
+        return f"{full}.conf"
+
+    tail = (
+        f"{clean_tag}-{user_part}"
+        if (clean_tag and len(clean_tag) + 1 + len(user_part) <= 15)
+        else user_part
+    )
+    if clean_srv:
+        avail = 15 - len(tail) - 1
+        if avail >= 2:
+            return f"{clean_srv[:avail]}-{tail}.conf"
+    return f"{tail[:15]}.conf"
 
 
 def parse_wg_dump(dump_text: str) -> dict[str, dict[str, int]]:

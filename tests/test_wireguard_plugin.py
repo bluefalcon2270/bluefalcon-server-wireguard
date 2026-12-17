@@ -223,7 +223,21 @@ def test_wg_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):
         with opener.open(items[0]["url"], timeout=3) as resp:
             assert resp.status == 200
             assert resp.read() == b"[Interface]\nMTU = 1280\n"
-            assert "TestNode - User1.conf" in resp.headers.get("Content-Disposition", "")
+            assert 'filename="testnode-user1.conf"' in resp.headers.get("Content-Disposition", "")
+
+        from core.service import build_safe_conf_filename
+        import re
+
+        for srv, usr in (
+            ("riga-2", "User1"),
+            ("BlueFalcon VPS (EU)", "My Long User Name 12345"),
+            ("helsinki-1", "User1"),
+        ):
+            fn = build_safe_conf_filename(srv, usr)
+            assert fn.endswith(".conf")
+            stem = fn[:-5]
+            assert 1 <= len(stem) <= 15
+            assert re.fullmatch(r"[a-z0-9_-]+", stem)
 
         bad_url = f"http://127.0.0.1:{httpd.server_address[1]}/badtoken/User1.conf"
         with pytest.raises(urllib.error.HTTPError) as exc:

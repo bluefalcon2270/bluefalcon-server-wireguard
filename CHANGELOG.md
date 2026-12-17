@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.16] - 2026-12-17
+### Fixed
+- **WARP Coexistence (`core/setup_server.sh`, `install.sh`):** Added `FwMark = 51820` to `/etc/wireguard/wg0.conf` (and auto-patched existing installs + live `wg0` sockets on update) so WireGuard handshakes reply cleanly over native `eth0` while client internet traffic exits through Cloudflare WARP.
+- **Strict Client-Safe `.conf` Filenames (`core/service.py`, `panel_plugin/routes.py`, `core/share_server.py`):** Added `build_safe_conf_filename()` generating strictly lowercase `[a-z0-9_-]` filenames with stems `<= 15` characters (e.g., `riga2-user1.conf`) so official WireGuard clients on Windows, Android, iOS, macOS, and Linux import downloads directly without renaming.
+
 ## [v1.15] - 2026-12-17
 ### Changed
 - **Mobile-Polished Top Card & Action Buttons (`panel_plugin/templates/wireguard.html`):** Anchored `ⓘ` cleanly in the mobile card header above the 2-column `.bf-meta-strip` stat grid, wired `WireGuard Settings` and `Remove WireGuard` into the global `.bf-action-bar` previewer, and made `Add User` full-width centered on mobile.

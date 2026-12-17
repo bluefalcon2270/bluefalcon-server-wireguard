@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import DEFAULT_DB_PATH, get_settings, list_peers
-from .service import get_server_display_name
+from .service import build_safe_conf_filename, get_server_display_name
 
 
 def build_share_entries(
@@ -36,8 +36,8 @@ def build_share_entries(
         if not cfg_file.is_file():
             continue
         token = secrets.token_hex(6)
-        dl_name = f"{server_name} - {disp_name}.conf"
-        path_key = f"/{token}/{sys_name}.conf"
+        dl_name = build_safe_conf_filename(server_name, disp_name)
+        path_key = f"/{token}/{dl_name}"
         url = f"http://{host_ip}:{port}{path_key}"
         routes[path_key] = (cfg_file, dl_name)
         items.append(
