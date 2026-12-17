@@ -24,6 +24,34 @@ _speed_lock = threading.Lock()
 _prev_peer_bytes: dict[str, tuple[float, int, int]] = {}
 
 
+def is_service_running(interface: str = "wg0") -> bool:
+    """Return True if wg-quick@wg0 systemd unit or wg0 interface is active."""
+    if shutil.which("systemctl"):
+        try:
+            r = subprocess.run(
+                ["systemctl", "is-active", "--quiet", "wg-quick@wg0"],
+                timeout=3,
+                check=False,
+            )
+            if r.returncode == 0:
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+    if shutil.which("ip"):
+        try:
+            r = subprocess.run(
+                ["ip", "link", "show", interface],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+            return r.returncode == 0
+        except Exception:  # noqa: BLE001
+            pass
+    return False
+
+
 def get_server_display_name() -> str:
     if PANEL_DB_PATH.is_file():
         try:

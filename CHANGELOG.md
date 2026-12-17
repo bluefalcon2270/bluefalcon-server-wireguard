@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.17] - 2026-12-17
+### Added
+- **Service Start/Stop & Bulk User Creation API (`core/service.py`, `panel_plugin/routes.py`):** Added live `wg-quick@wg0` status detection, `POST /wireguard/api/service`, and `POST /wireguard/api/peers/bulk` to batch-create 1–100 peers anytime after installation.
+
+### Changed
+- **Unified Living Status Pill, Settings Popup & `+ Add Users` Popup (`panel_plugin/templates/wireguard.html`):** Combined service status and Start/Stop into one pulsing pill beside a `⚙` Settings modal (including Danger Zone `Remove WireGuard`), and replaced the permanent inline Add User box with a `+ Add Users` popup supporting both Single and Bulk creation.
+
 ## [v1.16] - 2026-12-17
 ### Fixed
 - **WARP Coexistence (`core/setup_server.sh`, `install.sh`):** Added `FwMark = 51820` to `/etc/wireguard/wg0.conf` (and auto-patched existing installs + live `wg0` sockets on update) so WireGuard handshakes reply cleanly over native `eth0` while client internet traffic exits through Cloudflare WARP.

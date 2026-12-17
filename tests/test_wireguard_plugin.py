@@ -193,6 +193,15 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert rev.status_code == 200
     assert rev.get_json()["ok"] is True
 
+    # Bulk peer creation creates multiple sequentially numbered peers
+    bulk = client.post(
+        "/wireguard/api/peers/bulk",
+        json={"prefix": "Team", "count": 3, "exp_days": 30},
+    )
+    assert bulk.status_code == 200
+    bdata = bulk.get_json()
+    assert bdata["ok"] is True and bdata["created"] == ["Team1", "Team2", "Team3"]
+
 
 def test_wg_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):
     import threading
