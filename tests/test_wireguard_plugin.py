@@ -13,7 +13,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GITHUB_ROOT = REPO_ROOT.parent
-PANEL_REPO = GITHUB_ROOT / "15- BlueFalcon Server Panel"
+PANEL_REPO = GITHUB_ROOT / "Panel"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -99,7 +99,7 @@ def test_manifest_is_valid():
 
 @pytest.mark.skipif(
     not (PANEL_REPO / "app" / "__init__.py").is_file(),
-    reason="Sibling 15- BlueFalcon Server Panel repo not present",
+    reason="Sibling Panel repo not present",
 )
 def test_all_four_ecosystem_plugins_mount_together_without_collision(
     tmp_path: Path, monkeypatch
@@ -114,12 +114,12 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
 
     modules_root = tmp_path / "modules"
     sibling_repos = {
-        "essentials": GITHUB_ROOT / "11- BlueFalcon Server Essentials",
-        "warp": GITHUB_ROOT / "12- BlueFalcon WARP Server",
-        "openvpn": GITHUB_ROOT / "13- BlueFalcon OpenVPN Server",
+        "essentials": GITHUB_ROOT / "Essentials",
+        "warp": GITHUB_ROOT / "WARP",
+        "openvpn": GITHUB_ROOT / "OpenVPN",
         "wireguard": REPO_ROOT,
-        "amneziawg": GITHUB_ROOT / "18- BlueFalcon AmneziaWG Server",
-        "xray": GITHUB_ROOT / "16- BlueFalcon Xray Server",
+        "amneziawg": GITHUB_ROOT / "AmneziaWG",
+        "xray": GITHUB_ROOT / "Xray",
     }
     expected_ids = []
     for mod_id, src in sibling_repos.items():

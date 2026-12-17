@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.21] - 2026-12-17
+### Changed
+- **Local Workspace Layout:** Updated `.agents/AGENTS.md` and `tests/test_wireguard_plugin.py` sibling repository paths (`Panel`, `Essentials`, `WARP`, `OpenVPN`, `AmneziaWG`, `Xray`) to match `d:\Dev\Github\BlueFalcon\10- Server Suite\`.
+
 ## [v1.20] - 2026-12-17
 ### Added
 - **Multi-Select & Bulk Actions (`panel_plugin/routes.py`, `wireguard.html`):** Added row checkboxes, select-all toggle, `Actions` glass dropdown menu, and `POST /wireguard/api/peers/batch` supporting Enable, Disable, Add Traffic (+GB), Set Traffic Limit, Set Expiry (Days), Reset Traffic, and Delete Selected.
