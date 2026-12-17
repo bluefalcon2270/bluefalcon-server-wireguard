@@ -73,16 +73,25 @@
             </button>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="bf-users-table text-left">
+                <colgroup>
+                    <col class="col-actions">
+                    <col class="col-enabled">
+                    <col class="col-online">
+                    <col class="col-user">
+                    <col class="col-traffic">
+                    <col class="col-speed">
+                    <col class="col-duration">
+                </colgroup>
                 <thead>
                     <tr class="text-gray-400 text-[11px] font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
                         <th class="py-3.5 px-4 whitespace-nowrap">Actions</th>
-                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Enabled</th>
-                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Online</th>
+                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Enabled</th>
+                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Online</th>
                         <th class="py-3.5 px-4 whitespace-nowrap">User</th>
-                        <th class="py-3.5 px-4 text-right whitespace-nowrap">Traffic</th>
-                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Speed</th>
-                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Duration</th>
+                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Traffic</th>
+                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Speed</th>
+                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Duration</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#2C2C2E]">
@@ -120,21 +129,23 @@
                                 <span class="thumb"></span>
                             </button>
                         </td>
-                        <td class="py-3 px-4 text-center whitespace-nowrap">
-                            <span id="wg-online-{{ p.system_name }}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
-                                <span class="w-1.5 h-1.5 rounded-full {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#FDE293]{% elif st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <span id="wg-online-{{ p.system_name }}" class="bf-online-pill {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#FDE293]{% elif st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
                                 {% if p.status == 'paused' and p.pause_reason == 'quota' %}Quota Reached{% elif p.status == 'paused' and p.pause_reason == 'expired' %}Expired{% elif st.get('online') %}Online{% else %}Offline{% endif %}
                             </span>
                         </td>
                         <td class="py-3 px-4 whitespace-nowrap">
-                            <div class="font-bold text-gray-100 leading-tight">{{ p.display_name }}</div>
-                            <div class="text-gray-500 font-mono text-[11px] mt-0.5">{{ p.ip_v4 }}</div>
+                            <div class="font-bold text-gray-100 leading-tight truncate">{{ p.display_name }}</div>
+                            <div class="text-gray-500 font-mono text-[11px] mt-0.5 truncate">{{ p.ip_v4 }}</div>
                         </td>
-                        <td class="py-3 px-4 text-right font-mono text-xs font-bold text-gray-100 whitespace-nowrap">
-                            <div id="wg-total-{{ p.system_name }}">{{ used_b | wg_bytes }} <span class="text-gray-500 font-normal">/ {% if lim_b > 0 %}{{ lim_b | wg_bytes }}{% else %}∞{% endif %}</span></div>
-                            {% if lim_b > 0 %}
-                            <div class="bf-quota-bar"><div id="wg-qbar-{{ p.system_name }}" class="bf-quota-fill {% if pct >= 100 %}over{% elif pct >= 80 %}warn{% endif %}" style="width: {{ '%.1f'|format(pct) }}%"></div></div>
-                            {% endif %}
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            {% set vis_pct = (2.0 if (lim_b > 0 and used_b > 0 and pct < 2.0) else pct) %}
+                            <div class="bf-traffic-pill">
+                                <span id="wg-total-{{ p.system_name }}" class="bf-traffic-used">{{ used_b | wg_bytes }}</span>
+                                <div class="bf-traffic-track"><div id="wg-qbar-{{ p.system_name }}" class="bf-traffic-fill {% if lim_b > 0 and pct >= 95 %}over{% elif lim_b > 0 and pct >= 75 %}warn{% endif %}" style="width: {{ '%.1f'|format(vis_pct if lim_b > 0 else 0) }}%"></div></div>
+                                <span id="wg-qlim-{{ p.system_name }}" class="bf-traffic-limit">{% if lim_b > 0 %}{{ lim_b | wg_bytes }}{% else %}∞{% endif %}</span>
+                            </div>
                         </td>
                         <td class="py-3 px-4 text-center whitespace-nowrap">
                             <span id="wg-speed-{{ p.system_name }}" class="bf-speed-pill {% if not (spd_d or spd_u) %}idle{% endif %}">
@@ -674,15 +685,20 @@
                         ? `↑ ${fmtWgBytes(st.speed_up)}/s / ↓ ${fmtWgBytes(st.speed_down)}/s`
                         : '—';
                 }
-                if (tot) {
-                    const limStr = st.limit > 0 ? fmtWgBytes(st.limit) : '∞';
-                    tot.innerHTML = `${fmtWgBytes(st.total)} <span class="text-gray-500 font-normal">/ ${limStr}</span>`;
-                }
+                if (tot) tot.textContent = fmtWgBytes(st.total);
+                const qlim = document.getElementById('wg-qlim-' + name);
+                if (qlim) qlim.textContent = st.limit > 0 ? fmtWgBytes(st.limit) : '∞';
                 const qb = document.getElementById('wg-qbar-' + name);
-                if (qb && st.limit > 0) {
-                    const pct = Math.min(100, (st.total / st.limit) * 100);
-                    qb.style.width = pct.toFixed(1) + '%';
-                    qb.className = 'bf-quota-fill' + (pct >= 100 ? ' over' : (pct >= 80 ? ' warn' : ''));
+                if (qb) {
+                    if (st.limit > 0) {
+                        const rawPct = Math.min(100, (st.total / st.limit) * 100);
+                        const visPct = (st.total > 0 && rawPct < 2) ? 2 : rawPct;
+                        qb.style.width = visPct.toFixed(1) + '%';
+                        qb.className = 'bf-traffic-fill' + (rawPct >= 95 ? ' over' : (rawPct >= 75 ? ' warn' : ''));
+                    } else {
+                        qb.style.width = '0%';
+                        qb.className = 'bf-traffic-fill';
+                    }
                 }
                 const tg = document.getElementById('wg-toggle-' + name);
                 if (tg && st.status) {
@@ -691,16 +707,16 @@
                 }
                 if (onl) {
                     if (st.status === 'paused' && st.pause_reason === 'quota') {
-                        onl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#3B1A1A] text-[#F28B82]';
-                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#F28B82]"></span>Quota Reached';
+                        onl.className = 'bf-online-pill bg-[#3B1A1A] text-[#F28B82]';
+                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 bg-[#F28B82]"></span>Quota Reached';
                     } else if (st.status === 'paused' && st.pause_reason === 'expired') {
-                        onl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#332700] text-[#FDE293]';
-                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#FDE293]"></span>Expired';
+                        onl.className = 'bf-online-pill bg-[#332700] text-[#FDE293]';
+                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 bg-[#FDE293]"></span>Expired';
                     } else {
                         onl.className = st.online
-                            ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#14331C] text-[#81C995]'
-                            : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#2C2C2E] text-gray-400';
-                        onl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.online ? 'bg-[#81C995]' : 'bg-gray-500'}"></span>${st.online ? 'Online' : 'Offline'}`;
+                            ? 'bf-online-pill bg-[#14331C] text-[#81C995]'
+                            : 'bf-online-pill bg-[#2C2C2E] text-gray-400';
+                        onl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${st.online ? 'bg-[#81C995]' : 'bg-gray-500'}"></span>${st.online ? 'Online' : 'Offline'}`;
                     }
                 }
             }

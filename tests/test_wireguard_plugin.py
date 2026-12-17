@@ -190,6 +190,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert b"Add New User" in wg_page.data
     assert b"wg-bulk-toggle" in wg_page.data
     assert b"bf-card-row-head" in wg_page.data
+    assert b"bf-users-table" in wg_page.data
     assert b"Users (0)" in wg_page.data
     assert b'value="User1"' in wg_page.data
     assert b"51820/UDP" not in wg_page.data

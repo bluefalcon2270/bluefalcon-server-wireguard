@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Uninstaller
-# Version: v1.18
+# Version: v1.19
 # Removes WireGuard (wg0), user configs, /opt/bluefalcon/wireguard & bf-wg
 # while strictly preserving WARP (wgcf).
 # ==============================================================================
@@ -17,7 +17,7 @@ readonly RED='\033[0;31m'
 readonly BOLD_BLUE='\033[1;34m'
 readonly NC='\033[0m'
 
-WG_VERSION="v1.18"
+WG_VERSION="v1.19"
 [[ -f "${INSTALL_DIR}/VERSION" ]] && WG_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 
 has_tty() {

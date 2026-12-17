@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.19] - 2026-12-17
+### Changed
+- **Zero-Shift Fixed Users Table & Sanaei-Style Traffic Capsule (`panel_plugin/templates/wireguard.html`):** Switched the Users table to `.bf-users-table` (`table-layout: fixed` with locked `<colgroup>` widths), uniform-width `.bf-online-pill` and `.bf-speed-pill` badges (eliminating column jitter during live 2s polling), and the sleek single-row `.bf-traffic-pill` (`used` | smooth 8 px green/amber/red progress bar | `limit`).
+
 ## [v1.18] - 2026-12-17
 ### Added
 - **Per-User Data Limits & 1-Minute Enforcer (`core/db.py`, `core/expiry.py`, `core/service.py`, `core/setup_server.sh`, `install.sh`, `panel_plugin/routes.py`):** Added `data_limit_bytes`, live byte checkpoints (`live_rx`/`live_tx`), and `pause_reason` columns with automatic SQLite migration, `BF_BULK_DATA_GB` initial bulk support, `POST /wireguard/api/peers/<name>/limits` & `/reset-traffic` endpoints, and a 1-minute cron enforcer that pauses users on expiry or quota exhaustion (3X-UI style) with `Quota Reached` / `Expired` badges.
