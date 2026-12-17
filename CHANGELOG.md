@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.14] - 2026-12-17
+### Changed
+- **Grouped Top Summary Chips & Full-Width Layout (`panel_plugin/templates/wireguard.html`):** Separated `Interface`, `Port`, `DNS`, and `Users` into distinct `.bf-meta-chip` pills inside a full-width glass header card and moved the settings helper note into a clean `ⓘ` info popover.
+
 ## [v1.13] - 2026-12-17
 ### Changed
 - **Integrated Inside-Box Port Randomizer (`panel_plugin/templates/wireguard.html`):** Moved the random-port refresh SVG icon inside the right edge of both deploy and settings port inputs (`.bf-port-wrap` / `.bf-port-roll`) with smooth spin feedback.
