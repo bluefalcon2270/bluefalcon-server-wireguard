@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.12] - 2026-12-17
+### Changed
+- **3X-UI–Style Client Management Table (`panel_plugin/templates/wireguard.html`):** Upgraded the Users table to match 3X-UI (`Actions` icon buttons on left, `Enabled` toggle, `Online` pill, `Client`, `Traffic`, `Speed` badge, and `Duration` pill `∞`/`30d`), added `ⓘ` info popover, and routed alerts through global floating toasts.
+
 ## [v1.11] - 2026-12-16
 ### Changed
 - **Random Free UDP Port Default (`core/ports.py`, `install.sh`, `panel_plugin/routes.py`, `panel_plugin/templates/wireguard.html`):** Pre-fills a real conflict-free random UDP port (`10000–60000`, avoiding `51820–51830`) with a `↻` re-roll button instead of fixed `51820` (still editable to any port).

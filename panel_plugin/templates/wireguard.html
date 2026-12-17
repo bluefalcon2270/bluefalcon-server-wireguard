@@ -77,66 +77,82 @@
         </form>
     </div>
 
-    <!-- Sanaie Users Table -->
+    <!-- 3X-UI-Style Users Table -->
     <div class="material-card overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-gray-100">Clients ({{ peers | length }})</h3>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Clients" data-tip="Scan the QR code in the WireGuard mobile app or download the .conf file. Flip Enabled to pause or resume access." aria-label="Info about WireGuard Clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
                 <thead>
-                    <tr class="bg-[#1C1C1E] text-gray-400 text-xs font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
-                        <th class="py-4 px-5 w-10">#</th>
-                        <th class="py-4 px-5">User</th>
-                        <th class="py-4 px-5 text-center">Enabled</th>
-                        <th class="py-4 px-5 text-center">Online</th>
-                        <th class="py-4 px-5 text-right">Live Speed</th>
-                        <th class="py-4 px-5 text-right">Total Data</th>
-                        <th class="py-4 px-5 text-right">Expires</th>
-                        <th class="py-4 px-5 text-right">Actions</th>
+                    <tr class="text-gray-400 text-[11px] font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
+                        <th class="py-3.5 px-4 whitespace-nowrap">Actions</th>
+                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Enabled</th>
+                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Online</th>
+                        <th class="py-3.5 px-4 whitespace-nowrap">Client</th>
+                        <th class="py-3.5 px-4 text-right whitespace-nowrap">Traffic</th>
+                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Speed</th>
+                        <th class="py-3.5 px-4 text-center whitespace-nowrap">Duration</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#2C2C2E] bg-[#1C1C1E]">
+                <tbody class="divide-y divide-[#2C2C2E]">
                     {% for p in peers %}
                     {% set st = traffic.get(p.system_name, {}) %}
-                    <tr class="hover:bg-[#1F1F22] transition-colors">
-                        <td class="py-3.5 px-5 text-gray-500 font-mono">{{ loop.index }}</td>
-                        <td class="py-3.5 px-5">
-                            <div class="font-bold text-gray-100">{{ p.display_name }}</div>
-                            <div class="text-gray-500 font-mono text-[11px]">{{ p.ip_v4 }} · {{ p.ip_v6 }}</div>
+                    {% set spd_d = st.get('speed_down', 0) %}
+                    {% set spd_u = st.get('speed_up', 0) %}
+                    <tr class="hover:bg-[#1F1F22]/70 transition-colors">
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="bf-act-group">
+                                <button type="button" onclick="openQrModal('{{ p.system_name }}', '{{ p.display_name }}')" class="bf-act-icon-btn" title="Show QR Code" aria-label="Show QR Code">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h7"/></svg>
+                                </button>
+                                <a href="/wireguard/download/{{ p.system_name }}" class="bf-act-icon-btn" title="Download .conf" aria-label="Download config">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                </a>
+                                <button type="button" onclick="revokeWgUser('{{ p.system_name }}')" class="bf-act-icon-btn danger" title="Delete User" aria-label="Delete User">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
+                                </button>
+                            </div>
                         </td>
-                        <td class="py-3.5 px-5 text-center">
-                            <button type="button" id="wg-toggle-{{ p.system_name }}" onclick="toggleWgUser('{{ p.system_name }}')" class="scroll-toggle {{ 'on' if p.status != 'paused' else 'off' }}">
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <button type="button" id="wg-toggle-{{ p.system_name }}" onclick="toggleWgUser('{{ p.system_name }}')" class="scroll-toggle {{ 'on' if p.status != 'paused' else 'off' }}" aria-label="Enable or pause user">
                                 <span class="thumb"></span>
                             </button>
                         </td>
-                        <td class="py-3.5 px-5 text-center">
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
                             <span id="wg-online-{{ p.system_name }}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold {% if st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
                                 <span class="w-1.5 h-1.5 rounded-full {% if st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
                                 {{ 'Online' if st.get('online') else 'Offline' }}
                             </span>
                         </td>
-                        <td id="wg-speed-{{ p.system_name }}" class="py-3.5 px-5 text-right font-mono text-xs text-gray-300">
-                            ↓ {{ st.get('speed_down', 0) | wg_bytes }}/s · ↑ {{ st.get('speed_up', 0) | wg_bytes }}/s
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="font-bold text-gray-100 leading-tight">{{ p.display_name }}</div>
+                            <div class="text-gray-500 font-mono text-[11px] mt-0.5">{{ p.ip_v4 }}</div>
                         </td>
-                        <td id="wg-total-{{ p.system_name }}" class="py-3.5 px-5 text-right font-mono text-xs font-bold text-gray-100">
+                        <td id="wg-total-{{ p.system_name }}" class="py-3 px-4 text-right font-mono text-xs font-bold text-gray-100 whitespace-nowrap">
                             {{ st.get('total', p.rx + p.tx) | wg_bytes }}
                         </td>
-                        <td class="py-3.5 px-5 text-right text-xs">
-                            {% if p.exp_ts == 0 %}
-                                <span class="text-gray-400">Unlimited</span>
-                            {% elif p.exp_ts < now_ts %}
-                                <span class="text-[#F28B82] font-bold">Expired</span>
-                            {% else %}
-                                <span class="text-gray-300">{{ ((p.exp_ts - now_ts) / 86400) | round(1) }} Days</span>
-                            {% endif %}
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <span id="wg-speed-{{ p.system_name }}" class="bf-speed-pill {% if not (spd_d or spd_u) %}idle{% endif %}">
+                                {% if spd_d or spd_u %}↑ {{ spd_u | wg_bytes }}/s / ↓ {{ spd_d | wg_bytes }}/s{% else %}—{% endif %}
+                            </span>
                         </td>
-                        <td class="py-3.5 px-5 text-right space-x-1.5 whitespace-nowrap">
-                            <button type="button" onclick="openQrModal('{{ p.system_name }}', '{{ p.display_name }}')" class="px-3 py-1.5 rounded-lg bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] text-xs font-bold transition">QR</button>
-                            <a href="/wireguard/download/{{ p.system_name }}" class="px-3 py-1.5 rounded-lg bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 text-xs font-bold border border-[#3A3A3C] transition">Download</a>
-                            <button type="button" onclick="revokeWgUser('{{ p.system_name }}')" class="px-3 py-1.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition">Delete</button>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            {% if p.exp_ts == 0 %}
+                                <span class="bf-dur-pill" title="Unlimited">∞</span>
+                            {% elif p.exp_ts < now_ts %}
+                                <span class="bf-dur-pill expired">Expired</span>
+                            {% else %}
+                                <span class="bf-dur-pill">{{ ((p.exp_ts - now_ts) // 86400) + 1 }}d</span>
+                            {% endif %}
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="py-10 text-center text-sm text-gray-500">No WireGuard users yet. Create your first user above.</td>
+                        <td colspan="7" class="py-10 text-center text-sm text-gray-500">No WireGuard clients yet. Create your first user above.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -210,7 +226,12 @@
     }
 
     function showWgAlert(msg, isError) {
+        if (typeof window.bfToast === 'function') {
+            window.bfToast(msg, isError ? 'error' : 'success');
+            return;
+        }
         const el = document.getElementById('wg-alert');
+        if (!el) return;
         el.textContent = msg;
         el.className = isError
             ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
@@ -366,7 +387,13 @@
                 const sp = document.getElementById('wg-speed-' + name);
                 const tot = document.getElementById('wg-total-' + name);
                 const onl = document.getElementById('wg-online-' + name);
-                if (sp) sp.textContent = `↓ ${fmtWgBytes(st.speed_down)}/s · ↑ ${fmtWgBytes(st.speed_up)}/s`;
+                if (sp) {
+                    const activeSpd = (st.speed_down > 0 || st.speed_up > 0);
+                    sp.className = activeSpd ? 'bf-speed-pill' : 'bf-speed-pill idle';
+                    sp.textContent = activeSpd
+                        ? `↑ ${fmtWgBytes(st.speed_up)}/s / ↓ ${fmtWgBytes(st.speed_down)}/s`
+                        : '—';
+                }
                 if (tot) tot.textContent = fmtWgBytes(st.total);
                 if (onl) {
                     onl.className = st.online
