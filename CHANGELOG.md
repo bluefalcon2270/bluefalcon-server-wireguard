@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.13] - 2026-12-17
+### Changed
+- **Integrated Inside-Box Port Randomizer (`panel_plugin/templates/wireguard.html`):** Moved the random-port refresh SVG icon inside the right edge of both deploy and settings port inputs (`.bf-port-wrap` / `.bf-port-roll`) with smooth spin feedback.
+
 ## [v1.12] - 2026-12-17
 ### Changed
 - **3X-UI–Style Client Management Table (`panel_plugin/templates/wireguard.html`):** Upgraded the Users table to match 3X-UI (`Actions` icon buttons on left, `Enabled` toggle, `Online` pill, `Client`, `Traffic`, `Speed` badge, and `Duration` pill `∞`/`30d`), added `ⓘ` info popover, and routed alerts through global floating toasts.
