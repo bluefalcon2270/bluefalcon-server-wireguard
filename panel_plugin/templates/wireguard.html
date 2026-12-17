@@ -60,16 +60,16 @@
         </div>
     </div>
 
-    <!-- 3X-UI-Style Users Table (With + Add Users Popup Button in Header) -->
+    <!-- 3X-UI-Style Users Table (With Single-Line Header & + Add User Popup Button) -->
     <div class="material-card overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-[#2C2C2E] flex flex-row items-center justify-between gap-3">
+        <div class="bf-card-row-head px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-3">
             <div class="flex items-center gap-2 min-w-0">
-                <h3 class="text-sm font-bold text-gray-100 truncate">Clients ({{ peers | length }})</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Clients" data-tip="Scan the QR code in the WireGuard mobile app or download the .conf file. Flip Enabled to pause or resume access." aria-label="Info about WireGuard Clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <h3 class="text-sm font-bold text-gray-100 truncate">Users ({{ peers | length }})</h3>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Users" data-tip="Scan the QR code in the WireGuard app or download the .conf file. Edit traffic/expiry limits, reset traffic, or flip Enabled to pause/resume." aria-label="Info about WireGuard Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <button type="button" onclick="openWgAddModal()" class="px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+            <button type="button" onclick="openWgAddModal()" class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                <span>Add Users</span>
+                <span>Add User</span>
             </button>
         </div>
         <div class="overflow-x-auto">
@@ -79,7 +79,7 @@
                         <th class="py-3.5 px-4 whitespace-nowrap">Actions</th>
                         <th class="py-3.5 px-4 text-center whitespace-nowrap">Enabled</th>
                         <th class="py-3.5 px-4 text-center whitespace-nowrap">Online</th>
-                        <th class="py-3.5 px-4 whitespace-nowrap">Client</th>
+                        <th class="py-3.5 px-4 whitespace-nowrap">User</th>
                         <th class="py-3.5 px-4 text-right whitespace-nowrap">Traffic</th>
                         <th class="py-3.5 px-4 text-center whitespace-nowrap">Speed</th>
                         <th class="py-3.5 px-4 text-center whitespace-nowrap">Duration</th>
@@ -90,6 +90,11 @@
                     {% set st = traffic.get(p.system_name, {}) %}
                     {% set spd_d = st.get('speed_down', 0) %}
                     {% set spd_u = st.get('speed_up', 0) %}
+                    {% set used_b = st.get('total', p.rx + p.tx) %}
+                    {% set lim_b = p.data_limit_bytes or 0 %}
+                    {% set lim_gb = (lim_b / 1073741824) if lim_b > 0 else 0 %}
+                    {% set pct = (100 if (lim_b > 0 and used_b >= lim_b) else ((used_b * 100 / lim_b) if lim_b > 0 else 0)) %}
+                    {% set rem_days = 0 if p.exp_ts == 0 else (0 if p.exp_ts < now_ts else ((p.exp_ts - now_ts) // 86400) + 1) %}
                     <tr class="hover:bg-[#1F1F22]/70 transition-colors">
                         <td class="py-3 px-4 whitespace-nowrap">
                             <div class="bf-act-group">
@@ -99,6 +104,12 @@
                                 <a href="/wireguard/download/{{ p.system_name }}" class="bf-act-icon-btn" title="Download .conf" aria-label="Download config">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                 </a>
+                                <button type="button" onclick="openWgLimitsModal('{{ p.system_name }}', '{{ p.display_name }}', '{{ '%g'|format(lim_gb) }}', '{{ rem_days }}')" class="bf-act-icon-btn" title="Edit Limits" aria-label="Edit Limits">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                                </button>
+                                <button type="button" onclick="resetWgTraffic('{{ p.system_name }}')" class="bf-act-icon-btn" title="Reset Traffic" aria-label="Reset Traffic">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+                                </button>
                                 <button type="button" onclick="revokeWgUser('{{ p.system_name }}')" class="bf-act-icon-btn danger" title="Delete User" aria-label="Delete User">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
                                 </button>
@@ -110,17 +121,20 @@
                             </button>
                         </td>
                         <td class="py-3 px-4 text-center whitespace-nowrap">
-                            <span id="wg-online-{{ p.system_name }}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold {% if st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
-                                <span class="w-1.5 h-1.5 rounded-full {% if st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
-                                {{ 'Online' if st.get('online') else 'Offline' }}
+                            <span id="wg-online-{{ p.system_name }}" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
+                                <span class="w-1.5 h-1.5 rounded-full {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#FDE293]{% elif st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
+                                {% if p.status == 'paused' and p.pause_reason == 'quota' %}Quota Reached{% elif p.status == 'paused' and p.pause_reason == 'expired' %}Expired{% elif st.get('online') %}Online{% else %}Offline{% endif %}
                             </span>
                         </td>
                         <td class="py-3 px-4 whitespace-nowrap">
                             <div class="font-bold text-gray-100 leading-tight">{{ p.display_name }}</div>
                             <div class="text-gray-500 font-mono text-[11px] mt-0.5">{{ p.ip_v4 }}</div>
                         </td>
-                        <td id="wg-total-{{ p.system_name }}" class="py-3 px-4 text-right font-mono text-xs font-bold text-gray-100 whitespace-nowrap">
-                            {{ st.get('total', p.rx + p.tx) | wg_bytes }}
+                        <td class="py-3 px-4 text-right font-mono text-xs font-bold text-gray-100 whitespace-nowrap">
+                            <div id="wg-total-{{ p.system_name }}">{{ used_b | wg_bytes }} <span class="text-gray-500 font-normal">/ {% if lim_b > 0 %}{{ lim_b | wg_bytes }}{% else %}∞{% endif %}</span></div>
+                            {% if lim_b > 0 %}
+                            <div class="bf-quota-bar"><div id="wg-qbar-{{ p.system_name }}" class="bf-quota-fill {% if pct >= 100 %}over{% elif pct >= 80 %}warn{% endif %}" style="width: {{ '%.1f'|format(pct) }}%"></div></div>
+                            {% endif %}
                         </td>
                         <td class="py-3 px-4 text-center whitespace-nowrap">
                             <span id="wg-speed-{{ p.system_name }}" class="bf-speed-pill {% if not (spd_d or spd_u) %}idle{% endif %}">
@@ -139,7 +153,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="7" class="py-10 text-center text-sm text-gray-500">No WireGuard clients yet. Create your first user above.</td>
+                        <td colspan="7" class="py-10 text-center text-sm text-gray-500">No WireGuard users yet. Click <strong class="text-gray-300">+ Add User</strong> above.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -262,54 +276,77 @@
         </div>
     </div>
 
-    <!-- Add Users Popup Modal (Single + Bulk Create) -->
+    <!-- Add User Popup Modal (Single Form + Bulk Create Toggle) -->
     <div id="wg-add-modal" class="bf-modal-overlay hidden" onclick="closeWgAddModal()">
         <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
             <div class="flex items-center justify-between gap-3">
                 <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add New User</h3>
-                <button type="button" onclick="closeWgAddModal()" class="bf-modal-close" aria-label="Close Add Users">
+                <button type="button" onclick="closeWgAddModal()" class="bf-modal-close" aria-label="Close Add User">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
             </div>
 
-            <div class="bf-seg-switch">
-                <button type="button" id="wg-add-tab-single" onclick="setWgAddMode('single')" class="bf-seg-btn active">Single User</button>
-                <button type="button" id="wg-add-tab-bulk" onclick="setWgAddMode('bulk')" class="bf-seg-btn">Bulk Create</button>
+            <div class="bf-bulk-toggle-row">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-gray-200">Bulk Create</span>
+                    <button type="button" class="bf-info-tip" data-tip-title="Bulk Create" data-tip="Create multiple numbered users at once (e.g. User1 … User5) sharing the same data limit and expiry." aria-label="Info about Bulk Create"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <button type="button" id="wg-bulk-toggle" onclick="toggleWgBulkMode()" class="scroll-toggle off" aria-label="Toggle Bulk Create">
+                    <span class="thumb"></span>
+                </button>
             </div>
 
-            <form id="wg-add-form" onsubmit="createWgUser(event)" class="space-y-3.5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form id="wg-add-form" onsubmit="submitWgAddUser(event)" class="space-y-3.5">
+                <div id="wg-add-name-row" class="grid grid-cols-1 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-gray-400 mb-1">Username</label>
-                        <input type="text" name="name" value="{{ default_username }}" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" title="Letters, numbers, '-' or '_' (no spaces)" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <label id="wg-add-name-label" class="block text-xs font-semibold text-gray-400 mb-1">Username</label>
+                        <input id="wg-add-name" type="text" name="name" value="{{ default_username }}" data-single-default="{{ default_username }}" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" title="Letters, numbers, '-' or '_' (no spaces)" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-400 mb-1">Expiry Days (0 = ∞)</label>
-                        <input type="number" name="exp_days" value="0" min="0" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                </div>
-                <div class="flex justify-center pt-1">
-                    <button type="submit" class="w-full sm:w-auto sm:min-w-[160px] px-6 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition text-center">Create User</button>
-                </div>
-            </form>
-
-            <form id="wg-bulk-form" onsubmit="submitWgBulkUsers(event)" class="hidden space-y-3.5">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-400 mb-1">Prefix</label>
-                        <input type="text" name="prefix" value="User" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,20}" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    </div>
-                    <div>
+                    <div id="wg-add-count-wrap" class="hidden">
                         <label class="block text-xs font-semibold text-gray-400 mb-1">Count (1–100)</label>
-                        <input type="number" name="count" value="5" min="1" max="100" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        <input id="wg-add-count" type="number" name="count" value="5" min="1" max="100" oninput="syncWgAddSubmitLabel()" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mb-1">Data Limit (GB)</label>
+                        <input id="wg-add-gb" type="number" name="data_limit_gb" value="0" min="0" step="any" placeholder="0 = ∞" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-400 mb-1">Expiry (Days)</label>
-                        <input type="number" name="exp_days" value="30" min="0" max="3650" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        <input id="wg-add-days" type="number" name="exp_days" value="0" min="0" max="3650" placeholder="0 = ∞" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                     </div>
                 </div>
                 <div class="flex justify-center pt-1">
-                    <button type="submit" id="wg-bulk-submit" class="w-full sm:w-auto sm:min-w-[180px] px-6 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition text-center">Create Users</button>
+                    <button type="submit" id="wg-add-submit" class="w-full sm:w-auto sm:min-w-[170px] px-6 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition text-center">Create User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit User Limits Popup Modal -->
+    <div id="wg-limits-modal" class="bf-modal-overlay hidden" onclick="closeWgLimitsModal()">
+        <div class="material-card bf-modal-box max-w-md space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="wg-limits-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Edit User Limits</h3>
+                <button type="button" onclick="closeWgLimitsModal()" class="bf-modal-close" aria-label="Close Edit Limits">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <form onsubmit="submitWgLimits(event)" class="space-y-3.5">
+                <input type="hidden" id="wg-limits-sysname" value="">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mb-1">Data Limit (GB, 0=∞)</label>
+                        <input id="wg-limits-gb" type="number" value="0" min="0" step="any" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mb-1">Expiry (Days, 0=∞)</label>
+                        <input id="wg-limits-days" type="number" value="0" min="0" max="3650" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                <div class="flex justify-center pt-1">
+                    <button type="submit" class="w-full sm:w-auto sm:min-w-[160px] px-6 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition text-center">Save Limits</button>
                 </div>
             </form>
         </div>
@@ -361,12 +398,76 @@
         const m = document.getElementById('wg-add-modal');
         if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     }
-    function setWgAddMode(mode) {
-        const isBulk = mode === 'bulk';
-        document.getElementById('wg-add-form')?.classList.toggle('hidden', isBulk);
-        document.getElementById('wg-bulk-form')?.classList.toggle('hidden', !isBulk);
-        document.getElementById('wg-add-tab-single')?.classList.toggle('active', !isBulk);
-        document.getElementById('wg-add-tab-bulk')?.classList.toggle('active', isBulk);
+    let wgBulkMode = false;
+    function syncWgAddSubmitLabel() {
+        const btn = document.getElementById('wg-add-submit');
+        if (!btn) return;
+        if (wgBulkMode) {
+            const cnt = Math.max(1, Math.min(100, parseInt(document.getElementById('wg-add-count')?.value || '5', 10) || 5));
+            btn.textContent = `Create ${cnt} User${cnt === 1 ? '' : 's'}`;
+        } else {
+            btn.textContent = 'Create User';
+        }
+    }
+    function toggleWgBulkMode(forceState) {
+        wgBulkMode = (typeof forceState === 'boolean') ? forceState : !wgBulkMode;
+        const tog = document.getElementById('wg-bulk-toggle');
+        if (tog) { tog.classList.toggle('on', wgBulkMode); tog.classList.toggle('off', !wgBulkMode); }
+        const row = document.getElementById('wg-add-name-row');
+        const cntWrap = document.getElementById('wg-add-count-wrap');
+        const nameLbl = document.getElementById('wg-add-name-label');
+        const nameInp = document.getElementById('wg-add-name');
+        if (row) row.className = wgBulkMode ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3';
+        if (cntWrap) cntWrap.classList.toggle('hidden', !wgBulkMode);
+        if (nameLbl) nameLbl.textContent = wgBulkMode ? 'Username Prefix' : 'Username';
+        if (nameInp) {
+            const singleDef = nameInp.dataset.singleDefault || 'User1';
+            if (wgBulkMode && nameInp.value === singleDef) nameInp.value = 'User';
+            else if (!wgBulkMode && nameInp.value === 'User') nameInp.value = singleDef;
+        }
+        syncWgAddSubmitLabel();
+    }
+    function openWgLimitsModal(sysName, displayName, limitGb, remDays) {
+        document.getElementById('wg-limits-sysname').value = sysName;
+        document.getElementById('wg-limits-title').textContent = `Limits — ${displayName}`;
+        document.getElementById('wg-limits-gb').value = limitGb || '0';
+        document.getElementById('wg-limits-days').value = remDays || '0';
+        const m = document.getElementById('wg-limits-modal');
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    }
+    function closeWgLimitsModal() {
+        const m = document.getElementById('wg-limits-modal');
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+    async function submitWgLimits(e) {
+        e.preventDefault();
+        const sysName = document.getElementById('wg-limits-sysname').value;
+        const gb = document.getElementById('wg-limits-gb').value || '0';
+        const days = document.getElementById('wg-limits-days').value || '0';
+        const res = await fetch(`/wireguard/api/peers/${encodeURIComponent(sysName)}/limits`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data_limit_gb: gb, exp_days: days })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showWgAlert(data.error || 'Failed to update limits.', true);
+            return;
+        }
+        closeWgLimitsModal();
+        showWgAlert('User limits updated.', false);
+        setTimeout(() => window.location.reload(), 300);
+    }
+    async function resetWgTraffic(sysName) {
+        if (!confirm(`Reset traffic counter to 0 for '${sysName}'?`)) return;
+        const res = await fetch(`/wireguard/api/peers/${encodeURIComponent(sysName)}/reset-traffic`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showWgAlert(data.error || 'Reset failed.', true);
+            return;
+        }
+        showWgAlert('Traffic counter reset.', false);
+        setTimeout(() => window.location.reload(), 300);
     }
     async function toggleWgService() {
         const res = await fetch('/wireguard/api/service', {
@@ -382,35 +483,42 @@
         if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
         showWgAlert('Updating WireGuard service…', false);
     }
-    async function submitWgBulkUsers(e) {
+    async function submitWgAddUser(e) {
         e.preventDefault();
-        const btn = document.getElementById('wg-bulk-submit');
+        const btn = document.getElementById('wg-add-submit');
         if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
         try {
-            const fd = new FormData(e.target);
-            const res = await fetch('/wireguard/api/peers/bulk', {
+            const nameVal = document.getElementById('wg-add-name').value.trim();
+            const daysVal = document.getElementById('wg-add-days').value || '0';
+            const gbVal = document.getElementById('wg-add-gb').value || '0';
+            const url = wgBulkMode ? '/wireguard/api/peers/bulk' : '/wireguard/api/peers';
+            const payload = wgBulkMode
+                ? { prefix: nameVal || 'User', count: document.getElementById('wg-add-count').value || '5', exp_days: daysVal, data_limit_gb: gbVal }
+                : { name: nameVal, exp_days: daysVal, data_limit_gb: gbVal };
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.fromEntries(fd.entries()))
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (!res.ok || !data.ok) {
-                showWgAlert(data.error || 'Bulk creation failed.', true);
+                showWgAlert(data.error || 'Failed to create user.', true);
                 return;
             }
             closeWgAddModal();
-            showWgAlert(`Created ${data.count} WireGuard user(s).`, false);
-            setTimeout(() => window.location.reload(), 450);
+            showWgAlert(wgBulkMode ? `Created ${data.count} user(s).` : 'User created.', false);
+            setTimeout(() => window.location.reload(), 400);
         } catch (err) {
             showWgAlert('Request failed: ' + err, true);
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Create Users'; }
+            if (btn) { btn.disabled = false; syncWgAddSubmitLabel(); }
         }
     }
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             closeWgSettingsModal();
             closeWgAddModal();
+            closeWgLimitsModal();
         }
     });
 
@@ -566,12 +674,34 @@
                         ? `↑ ${fmtWgBytes(st.speed_up)}/s / ↓ ${fmtWgBytes(st.speed_down)}/s`
                         : '—';
                 }
-                if (tot) tot.textContent = fmtWgBytes(st.total);
+                if (tot) {
+                    const limStr = st.limit > 0 ? fmtWgBytes(st.limit) : '∞';
+                    tot.innerHTML = `${fmtWgBytes(st.total)} <span class="text-gray-500 font-normal">/ ${limStr}</span>`;
+                }
+                const qb = document.getElementById('wg-qbar-' + name);
+                if (qb && st.limit > 0) {
+                    const pct = Math.min(100, (st.total / st.limit) * 100);
+                    qb.style.width = pct.toFixed(1) + '%';
+                    qb.className = 'bf-quota-fill' + (pct >= 100 ? ' over' : (pct >= 80 ? ' warn' : ''));
+                }
+                const tg = document.getElementById('wg-toggle-' + name);
+                if (tg && st.status) {
+                    tg.classList.toggle('on', st.status !== 'paused');
+                    tg.classList.toggle('off', st.status === 'paused');
+                }
                 if (onl) {
-                    onl.className = st.online
-                        ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#14331C] text-[#81C995]'
-                        : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#2C2C2E] text-gray-400';
-                    onl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.online ? 'bg-[#81C995]' : 'bg-gray-500'}"></span>${st.online ? 'Online' : 'Offline'}`;
+                    if (st.status === 'paused' && st.pause_reason === 'quota') {
+                        onl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#3B1A1A] text-[#F28B82]';
+                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#F28B82]"></span>Quota Reached';
+                    } else if (st.status === 'paused' && st.pause_reason === 'expired') {
+                        onl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#332700] text-[#FDE293]';
+                        onl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#FDE293]"></span>Expired';
+                    } else {
+                        onl.className = st.online
+                            ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#14331C] text-[#81C995]'
+                            : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#2C2C2E] text-gray-400';
+                        onl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.online ? 'bg-[#81C995]' : 'bg-gray-500'}"></span>${st.online ? 'Online' : 'Offline'}`;
+                    }
                 }
             }
         } catch (_) {}

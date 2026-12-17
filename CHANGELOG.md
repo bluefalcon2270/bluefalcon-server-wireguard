@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.18] - 2026-12-17
+### Added
+- **Per-User Data Limits & 1-Minute Enforcer (`core/db.py`, `core/expiry.py`, `core/service.py`, `core/setup_server.sh`, `install.sh`, `panel_plugin/routes.py`):** Added `data_limit_bytes`, live byte checkpoints (`live_rx`/`live_tx`), and `pause_reason` columns with automatic SQLite migration, `BF_BULK_DATA_GB` initial bulk support, `POST /wireguard/api/peers/<name>/limits` & `/reset-traffic` endpoints, and a 1-minute cron enforcer that pauses users on expiry or quota exhaustion (3X-UI style) with `Quota Reached` / `Expired` badges.
+
+### Changed
+- **Single-Line `Users` Header, `Bulk Create` Toggle & Consistent Terminology (`panel_plugin/templates/wireguard.html`):** Fixed mobile header wrapping via `.bf-card-row-head` (`Users (N)` + `+ Add User` always on one line), replaced the 2-tab Single/Bulk switch with a clean **Bulk Create** toggle inside the Add User popup (plus `Data Limit (GB)` field), added traffic quota progress bars + **Edit Limits** / **Reset Traffic** row actions, and standardized all `Client` labels to `User` / `Users`.
+
 ## [v1.17] - 2026-12-17
 ### Added
 - **Service Start/Stop & Bulk User Creation API (`core/service.py`, `panel_plugin/routes.py`):** Added live `wg-quick@wg0` status detection, `POST /wireguard/api/service`, and `POST /wireguard/api/peers/bulk` to batch-create 1–100 peers anytime after installation.

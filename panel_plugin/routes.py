@@ -176,6 +176,10 @@ def create_blueprint(app: Flask) -> Blueprint:
             exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
         except ValueError:
             exp_days = 0
+        try:
+            data_limit_gb = max(0.0, min(1_000_000.0, float(payload.get("data_limit_gb") or 0)))
+        except ValueError:
+            data_limit_gb = 0.0
 
         existing = {p["system_name"].lower() for p in db_mod.list_peers(db_path)}
         created: list[str] = []
@@ -186,7 +190,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             if cand.lower() in existing:
                 continue
             try:
-                peer = db_mod.add_peer(cand, exp_days=exp_days, db_path=db_path)
+                peer = db_mod.add_peer(cand, exp_days=exp_days, data_limit_gb=data_limit_gb, db_path=db_path)
             except (ValueError, RuntimeError):
                 break
             existing.add(peer["system_name"].lower())
@@ -232,9 +236,13 @@ def create_blueprint(app: Flask) -> Blueprint:
             exp_days = max(0, int(payload.get("exp_days") or 0))
         except ValueError:
             exp_days = 0
+        try:
+            data_limit_gb = max(0.0, min(1_000_000.0, float(payload.get("data_limit_gb") or 0)))
+        except ValueError:
+            data_limit_gb = 0.0
 
         try:
-            peer = db_mod.add_peer(name, exp_days=exp_days, db_path=db_path)
+            peer = db_mod.add_peer(name, exp_days=exp_days, data_limit_gb=data_limit_gb, db_path=db_path)
         except (ValueError, RuntimeError) as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
@@ -256,6 +264,44 @@ def create_blueprint(app: Flask) -> Blueprint:
                     break
 
         return jsonify({"ok": True, "peer": db_mod.get_peer(peer["system_name"], db_path=db_path)})
+
+    @bp.route("/api/peers/<system_name>/limits", methods=["POST"])
+    @login_required
+    def api_peer_limits(system_name: str):
+        payload = request.get_json(silent=True) or request.form
+        try:
+            gb_raw = payload.get("data_limit_gb")
+            data_limit_gb = max(0.0, min(1_000_000.0, float(gb_raw))) if gb_raw not in (None, "") else 0.0
+        except ValueError:
+            return jsonify({"ok": False, "error": "Invalid data limit (GB)."}), 400
+        try:
+            days_raw = payload.get("exp_days")
+            exp_days = max(0, min(3650, int(days_raw))) if days_raw not in (None, "") else None
+        except ValueError:
+            return jsonify({"ok": False, "error": "Invalid expiry days."}), 400
+        try:
+            updated = db_mod.update_peer_limits(
+                system_name, data_limit_gb=data_limit_gb, exp_days=exp_days, db_path=db_path
+            )
+            return jsonify({"ok": True, "user": updated})
+        except KeyError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 404
+
+    @bp.route("/api/peers/<system_name>/reset-traffic", methods=["POST"])
+    @login_required
+    def api_peer_reset_traffic(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            return jsonify({"ok": False, "error": "User not found."}), 404
+        dump = svc_mod.read_live_wg_dump()
+        live = dump.get(peer.get("pub_key") or "") or {}
+        db_mod.reset_peer_traffic(
+            system_name,
+            cur_live_rx=int(live.get("rx") or 0),
+            cur_live_tx=int(live.get("tx") or 0),
+            db_path=db_path,
+        )
+        return jsonify({"ok": True})
 
     @bp.route("/api/toggle/<system_name>", methods=["POST"])
     @login_required

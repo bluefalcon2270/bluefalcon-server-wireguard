@@ -112,7 +112,7 @@ fi
 
 if command -v crontab >/dev/null 2>&1; then
     (crontab -l 2>/dev/null | grep -v "bluefalcon/wireguard" || true; \
-     echo "0 * * * * cd ${MODULE_DIR} && python3 -m core.expiry >/dev/null 2>&1") | crontab -
+     echo "* * * * * cd ${MODULE_DIR} && python3 -m core.expiry >/dev/null 2>&1") | crontab -
 fi
 
 (cd "${MODULE_DIR}" && python3 -m core.db set-install "${PORT}" "${DNS1}" "${DNS2}" "${PUBLIC_IP}" 1)

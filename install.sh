@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.17
+# Version: v1.18
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.17"
+readonly FALLBACK_VERSION="v1.18"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -270,6 +270,10 @@ main() {
         install_deps
         sync_repo
         configure_shortcuts_and_panel
+        if [[ "${is_installed}" -eq 1 ]] && command -v crontab >/dev/null 2>&1; then
+            (crontab -l 2>/dev/null | grep -v "bluefalcon/wireguard" || true; \
+             echo "* * * * * cd ${INSTALL_DIR} && python3 -m core.expiry >/dev/null 2>&1") | crontab - || true
+        fi
         if [[ "${BF_AUTO_SETUP:-0}" == "1" ]]; then
             echo ""
             bash "${INSTALL_DIR}/core/setup_server.sh" \
@@ -281,21 +285,22 @@ main() {
                 local b_prefix="${BF_BULK_PREFIX:-User}"
                 local b_days="${BF_BULK_DAYS:-30}"
                 local b_count="${BF_BULK_COUNT:-5}"
+                local b_gb="${BF_BULK_DATA_GB:-0}"
                 echo ""
-                echo -e "${CYAN}[*]${NC} Creating ${b_count} initial WireGuard user(s) (${b_prefix}1..${b_prefix}${b_count}, ${b_days}d)..."
+                echo -e "${CYAN}[*]${NC} Creating ${b_count} initial WireGuard user(s) (${b_prefix}1..${b_prefix}${b_count}, ${b_days}d, ${b_gb} GB)..."
                 local i uname meta sys_name ip4 ip6 out pub
                 for (( i = 1; i <= b_count; i++ )); do
                     uname="${b_prefix}${i}"
                     meta="$(cd "${INSTALL_DIR}" && python3 -c "
 import sys
 from core.db import add_peer, get_peer
-u, d = sys.argv[1], int(sys.argv[2])
+u, d, g = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
 if get_peer(u):
     print('exists')
 else:
-    p = add_peer(u, exp_days=d)
+    p = add_peer(u, exp_days=d, data_limit_gb=g)
     print(p['system_name'], p['ip_v4'], p['ip_v6'])
-" "${uname}" "${b_days}")" || continue
+" "${uname}" "${b_days}" "${b_gb}")" || continue
                     if [[ "${meta}" == "exists" ]]; then
                         echo -e "  ${YELLOW}[!]${NC} Skipped '${uname}' (already exists)."
                     else

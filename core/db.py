@@ -43,6 +43,32 @@ def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+BYTES_PER_GIB = 1024 ** 3
+
+
+def gb_to_bytes(gb: float | int | str | None) -> int:
+    try:
+        val = float(gb if gb not in (None, "") else 0)
+    except (TypeError, ValueError):
+        return 0
+    if val <= 0:
+        return 0
+    return int(round(val * BYTES_PER_GIB))
+
+
+def _ensure_peer_columns(conn: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(peers)").fetchall()}
+    migrations = [
+        ("data_limit_bytes", "INTEGER NOT NULL DEFAULT 0"),
+        ("live_rx", "INTEGER NOT NULL DEFAULT 0"),
+        ("live_tx", "INTEGER NOT NULL DEFAULT 0"),
+        ("pause_reason", "TEXT NOT NULL DEFAULT ''"),
+    ]
+    for col, ddl in migrations:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE peers ADD COLUMN {col} {ddl}")
+
+
 def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
     conn = get_connection(db_path)
     try:
@@ -72,10 +98,15 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 exp_ts INTEGER NOT NULL DEFAULT 0,
                 rx INTEGER NOT NULL DEFAULT 0,
                 tx INTEGER NOT NULL DEFAULT 0,
+                data_limit_bytes INTEGER NOT NULL DEFAULT 0,
+                live_rx INTEGER NOT NULL DEFAULT 0,
+                live_tx INTEGER NOT NULL DEFAULT 0,
+                pause_reason TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        _ensure_peer_columns(conn)
         conn.commit()
     finally:
         conn.close()
@@ -146,6 +177,7 @@ def add_peer(
     display_name: str,
     pub_key: str = "",
     exp_days: int = 0,
+    data_limit_gb: float | int = 0,
     ip_v4: str | None = None,
     ip_v6: str | None = None,
     db_path: Path = DEFAULT_DB_PATH,
@@ -153,7 +185,7 @@ def add_peer(
     init_db(db_path)
     clean_display = display_name.strip()
     if not clean_display:
-        raise ValueError("Peer name is required.")
+        raise ValueError("Username is required.")
     sys_name = sanitize_peer_name(clean_display)
 
     if not ip_v4 or not ip_v6:
@@ -161,19 +193,20 @@ def add_peer(
 
     now = int(time.time())
     exp_ts = now + (int(exp_days) * 86400) if int(exp_days) > 0 else 0
+    limit_bytes = gb_to_bytes(data_limit_gb)
 
     conn = get_connection(db_path)
     try:
         conn.execute(
             """
-            INSERT INTO peers (system_name, display_name, pub_key, ip_v4, ip_v6, status, exp_ts, rx, tx, created_at)
-            VALUES (?, ?, ?, ?, ?, 'active', ?, 0, 0, ?)
+            INSERT INTO peers (system_name, display_name, pub_key, ip_v4, ip_v6, status, exp_ts, rx, tx, data_limit_bytes, live_rx, live_tx, pause_reason, created_at)
+            VALUES (?, ?, ?, ?, ?, 'active', ?, 0, 0, ?, 0, 0, '', ?)
             """,
-            (sys_name, clean_display, pub_key.strip(), ip_v4, ip_v6, exp_ts, now),
+            (sys_name, clean_display, pub_key.strip(), ip_v4, ip_v6, exp_ts, limit_bytes, now),
         )
         conn.commit()
     except sqlite3.IntegrityError as exc:
-        raise ValueError(f"Peer '{sys_name}' already exists.") from exc
+        raise ValueError(f"User '{sys_name}' already exists.") from exc
     finally:
         conn.close()
 
@@ -197,6 +230,26 @@ def set_peer_pub_key(
         conn.close()
 
 
+def set_peer_status(
+    system_name: str, status: str, pause_reason: str = "", db_path: Path = DEFAULT_DB_PATH
+) -> str:
+    init_db(db_path)
+    clean_status = "paused" if status == "paused" else "active"
+    reason = pause_reason if clean_status == "paused" else ""
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute(
+            "UPDATE peers SET status = ?, pause_reason = ? WHERE system_name = ?",
+            (clean_status, reason, system_name),
+        )
+        if cur.rowcount == 0:
+            raise KeyError(f"User '{system_name}' not found.")
+        conn.commit()
+        return clean_status
+    finally:
+        conn.close()
+
+
 def toggle_peer_status(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> str:
     init_db(db_path)
     conn = get_connection(db_path)
@@ -205,14 +258,119 @@ def toggle_peer_status(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> str
             "SELECT status FROM peers WHERE system_name = ?", (system_name,)
         ).fetchone()
         if not row:
-            raise KeyError(f"Peer '{system_name}' not found.")
+            raise KeyError(f"User '{system_name}' not found.")
         new_status = "paused" if row["status"] != "paused" else "active"
+        reason = "manual" if new_status == "paused" else ""
         conn.execute(
-            "UPDATE peers SET status = ? WHERE system_name = ?",
-            (new_status, system_name),
+            "UPDATE peers SET status = ?, pause_reason = ? WHERE system_name = ?",
+            (new_status, reason, system_name),
         )
         conn.commit()
         return new_status
+    finally:
+        conn.close()
+
+
+def update_peer_limits(
+    system_name: str,
+    data_limit_gb: float | int | None = None,
+    exp_days: int | None = None,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    init_db(db_path)
+    peer = get_peer(system_name, db_path)
+    if not peer:
+        raise KeyError(f"User '{system_name}' not found.")
+    new_limit = int(peer.get("data_limit_bytes") or 0)
+    new_exp = int(peer.get("exp_ts") or 0)
+    if data_limit_gb is not None:
+        new_limit = gb_to_bytes(data_limit_gb)
+    if exp_days is not None:
+        d = max(0, int(exp_days))
+        new_exp = (int(time.time()) + d * 86400) if d > 0 else 0
+
+    reason = str(peer.get("pause_reason") or "")
+    used = int(peer.get("rx") or 0) + int(peer.get("tx") or 0)
+    if reason == "quota" and (new_limit == 0 or used < new_limit):
+        reason = ""
+    if reason == "expired" and (new_exp == 0 or new_exp > int(time.time())):
+        reason = ""
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            "UPDATE peers SET data_limit_bytes = ?, exp_ts = ?, pause_reason = ? WHERE system_name = ?",
+            (new_limit, new_exp, reason, system_name),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    updated = get_peer(system_name, db_path)
+    assert updated is not None
+    return updated
+
+
+def reset_peer_traffic(
+    system_name: str,
+    cur_live_rx: int = 0,
+    cur_live_tx: int = 0,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT pause_reason FROM peers WHERE system_name = ?", (system_name,)
+        ).fetchone()
+        if not row:
+            return False
+        new_reason = "" if row["pause_reason"] == "quota" else row["pause_reason"]
+        conn.execute(
+            "UPDATE peers SET rx = 0, tx = 0, live_rx = ?, live_tx = ?, pause_reason = ? WHERE system_name = ?",
+            (max(0, int(cur_live_rx)), max(0, int(cur_live_tx)), new_reason, system_name),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def checkpoint_peer_traffic(
+    system_name: str,
+    cur_live_rx: int | None,
+    cur_live_tx: int | None,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> tuple[int, int]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT rx, tx, live_rx, live_tx FROM peers WHERE system_name = ?",
+            (system_name,),
+        ).fetchone()
+        if not row:
+            return 0, 0
+        rx, tx = int(row["rx"] or 0), int(row["tx"] or 0)
+        last_rx, last_tx = int(row["live_rx"] or 0), int(row["live_tx"] or 0)
+        if cur_live_rx is None or cur_live_tx is None:
+            if last_rx != 0 or last_tx != 0:
+                conn.execute(
+                    "UPDATE peers SET live_rx = 0, live_tx = 0 WHERE system_name = ?",
+                    (system_name,),
+                )
+                conn.commit()
+            return rx, tx
+        c_rx, c_tx = max(0, int(cur_live_rx)), max(0, int(cur_live_tx))
+        d_rx = (c_rx - last_rx) if c_rx >= last_rx else c_rx
+        d_tx = (c_tx - last_tx) if c_tx >= last_tx else c_tx
+        new_rx, new_tx = rx + d_rx, tx + d_tx
+        if d_rx > 0 or d_tx > 0 or c_rx != last_rx or c_tx != last_tx:
+            conn.execute(
+                "UPDATE peers SET rx = ?, tx = ?, live_rx = ?, live_tx = ? WHERE system_name = ?",
+                (new_rx, new_tx, c_rx, c_tx, system_name),
+            )
+            conn.commit()
+        return new_rx, new_tx
     finally:
         conn.close()
 

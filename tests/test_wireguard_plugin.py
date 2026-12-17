@@ -20,9 +20,12 @@ if str(REPO_ROOT) not in sys.path:
 from core.db import (  # noqa: E402
     add_peer,
     delete_peer,
+    get_peer,
     list_peers,
+    reset_peer_traffic,
     set_peer_pub_key,
     toggle_peer_status,
+    update_peer_limits,
     update_settings,
 )
 from core.expiry import enforce_expiries  # noqa: E402
@@ -62,16 +65,26 @@ def test_isolated_db_ip_allocation_dump_parser_and_expiry(tmp_path: Path):
     assert traffic["phone1"]["up"] == 1200
     assert traffic["laptop1"]["online"] is False
 
-    # Expiry enforcement removes expired peer cleanly
+    # Expiry & data-limit enforcement pauses expired/over-quota users (3X-UI style)
     set_peer_pub_key("laptop1", "PUBKEY_B2", db_path=db_path)
+    p3 = add_peer("tablet1", pub_key="PUBKEY_C", exp_days=0, data_limit_gb=1, db_path=db_path)
     conn = sqlite3.connect(str(db_path))
     conn.execute("UPDATE peers SET exp_ts = 100 WHERE system_name = 'laptop1'")
+    conn.execute("UPDATE peers SET rx = ? WHERE system_name = ?", (2 * 1024**3, p3["system_name"]))
     conn.commit()
     conn.close()
 
-    removed = enforce_expiries(db_path=db_path, apply_wg=False)
-    assert removed == ["laptop1"]
-    assert [p["system_name"] for p in list_peers(db_path)] == ["phone1"]
+    paused = enforce_expiries(db_path=db_path, apply_wg=False, live_dump={})
+    assert set(paused) == {"laptop1", "tablet1"}
+    assert get_peer("laptop1", db_path)["status"] == "paused"
+    assert get_peer("laptop1", db_path)["pause_reason"] == "expired"
+    assert get_peer("tablet1", db_path)["status"] == "paused"
+    assert get_peer("tablet1", db_path)["pause_reason"] == "quota"
+
+    assert reset_peer_traffic("tablet1", cur_live_rx=50, cur_live_tx=60, db_path=db_path) is True
+    assert get_peer("tablet1", db_path)["pause_reason"] == ""
+    upd = update_peer_limits("laptop1", data_limit_gb=100, exp_days=30, db_path=db_path)
+    assert upd["data_limit_bytes"] == 100 * 1024**3 and upd["pause_reason"] == ""
     assert delete_peer("phone1", db_path=db_path) is True
 
 
@@ -175,15 +188,24 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     wg_page = client.get("/wireguard/")
     assert wg_page.status_code == 200
     assert b"Add New User" in wg_page.data
+    assert b"wg-bulk-toggle" in wg_page.data
+    assert b"bf-card-row-head" in wg_page.data
+    assert b"Users (0)" in wg_page.data
     assert b'value="User1"' in wg_page.data
     assert b"51820/UDP" not in wg_page.data
     assert b"WireGuard Settings" in wg_page.data
 
     add_res = client.post(
-        "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14}
+        "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14, "data_limit_gb": 20}
     )
     assert add_res.status_code == 200
     assert add_res.get_json()["peer"]["ip_v4"] == "10.7.0.2"
+    assert add_res.get_json()["peer"]["data_limit_bytes"] == 20 * 1024**3
+
+    lim = client.post("/wireguard/api/peers/pixel9/limits", json={"data_limit_gb": 50, "exp_days": 30})
+    assert lim.status_code == 200 and lim.get_json()["user"]["data_limit_bytes"] == 50 * 1024**3
+    rst = client.post("/wireguard/api/peers/pixel9/reset-traffic")
+    assert rst.status_code == 200
 
     tog = client.post("/wireguard/api/toggle/pixel9")
     assert tog.status_code == 200

@@ -153,8 +153,18 @@ def collect_peer_traffic(
             online = bool(handshake > 0 and (now - handshake) <= ONLINE_HANDSHAKE_WINDOW)
 
             # Client perspective: server TX = client Download, server RX = client Upload
-            total_down = int(p["tx"]) + (live["tx"] if live else 0)
-            total_up = int(p["rx"]) + (live["rx"] if live else 0)
+            last_rx = int(p.get("live_rx") or 0)
+            last_tx = int(p.get("live_tx") or 0)
+            if live:
+                d_rx = (live["rx"] - last_rx) if live["rx"] >= last_rx else live["rx"]
+                d_tx = (live["tx"] - last_tx) if live["tx"] >= last_tx else live["tx"]
+            else:
+                d_rx = 0
+                d_tx = 0
+            total_down = int(p["tx"]) + d_tx
+            total_up = int(p["rx"]) + d_rx
+            total_bytes = total_down + total_up
+            limit_bytes = int(p.get("data_limit_bytes") or 0)
 
             speed_down = 0.0
             speed_up = 0.0
@@ -169,9 +179,11 @@ def collect_peer_traffic(
             result[name] = {
                 "online": online,
                 "status": p["status"],
+                "pause_reason": str(p.get("pause_reason") or ""),
                 "down": total_down,
                 "up": total_up,
-                "total": total_down + total_up,
+                "total": total_bytes,
+                "limit": limit_bytes,
                 "speed_down": round(speed_down, 1),
                 "speed_up": round(speed_up, 1),
             }
