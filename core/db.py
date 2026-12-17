@@ -1,4 +1,4 @@
-"""Isolated SQLite database layer for BlueFalcon Server WireGuard (/opt/bluefalcon/wireguard/data/wireguard.db)."""
+"""Isolated SQLite database layer for BlueFalcon WireGuard Server (/opt/bluefalcon/wireguard/data/wireguard.db)."""
 
 from __future__ import annotations
 
@@ -63,6 +63,7 @@ def _ensure_peer_columns(conn: sqlite3.Connection) -> None:
         ("live_rx", "INTEGER NOT NULL DEFAULT 0"),
         ("live_tx", "INTEGER NOT NULL DEFAULT 0"),
         ("pause_reason", "TEXT NOT NULL DEFAULT ''"),
+        ("total_days", "INTEGER NOT NULL DEFAULT 0"),
     ]
     for col, ddl in migrations:
         if col not in cols:
@@ -102,6 +103,7 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 live_rx INTEGER NOT NULL DEFAULT 0,
                 live_tx INTEGER NOT NULL DEFAULT 0,
                 pause_reason TEXT NOT NULL DEFAULT '',
+                total_days INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL DEFAULT 0
             )
             """
@@ -192,17 +194,18 @@ def add_peer(
         ip_v4, ip_v6 = allocate_next_ips(db_path)
 
     now = int(time.time())
-    exp_ts = now + (int(exp_days) * 86400) if int(exp_days) > 0 else 0
+    d_int = max(0, int(exp_days))
+    exp_ts = now + (d_int * 86400) if d_int > 0 else 0
     limit_bytes = gb_to_bytes(data_limit_gb)
 
     conn = get_connection(db_path)
     try:
         conn.execute(
             """
-            INSERT INTO peers (system_name, display_name, pub_key, ip_v4, ip_v6, status, exp_ts, rx, tx, data_limit_bytes, live_rx, live_tx, pause_reason, created_at)
-            VALUES (?, ?, ?, ?, ?, 'active', ?, 0, 0, ?, 0, 0, '', ?)
+            INSERT INTO peers (system_name, display_name, pub_key, ip_v4, ip_v6, status, exp_ts, rx, tx, data_limit_bytes, live_rx, live_tx, pause_reason, total_days, created_at)
+            VALUES (?, ?, ?, ?, ?, 'active', ?, 0, 0, ?, 0, 0, '', ?, ?)
             """,
-            (sys_name, clean_display, pub_key.strip(), ip_v4, ip_v6, exp_ts, limit_bytes, now),
+            (sys_name, clean_display, pub_key.strip(), ip_v4, ip_v6, exp_ts, limit_bytes, d_int, now),
         )
         conn.commit()
     except sqlite3.IntegrityError as exc:
@@ -274,6 +277,7 @@ def toggle_peer_status(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> str
 def update_peer_limits(
     system_name: str,
     data_limit_gb: float | int | None = None,
+    add_data_gb: float | int | None = None,
     exp_days: int | None = None,
     db_path: Path = DEFAULT_DB_PATH,
 ) -> dict[str, Any]:
@@ -283,11 +287,17 @@ def update_peer_limits(
         raise KeyError(f"User '{system_name}' not found.")
     new_limit = int(peer.get("data_limit_bytes") or 0)
     new_exp = int(peer.get("exp_ts") or 0)
+    new_total_days = int(peer.get("total_days") or 0)
     if data_limit_gb is not None:
         new_limit = gb_to_bytes(data_limit_gb)
+    if add_data_gb is not None:
+        delta_b = gb_to_bytes(add_data_gb)
+        if delta_b > 0:
+            new_limit = new_limit + delta_b
     if exp_days is not None:
         d = max(0, int(exp_days))
         new_exp = (int(time.time()) + d * 86400) if d > 0 else 0
+        new_total_days = d
 
     reason = str(peer.get("pause_reason") or "")
     used = int(peer.get("rx") or 0) + int(peer.get("tx") or 0)
@@ -299,8 +309,8 @@ def update_peer_limits(
     conn = get_connection(db_path)
     try:
         conn.execute(
-            "UPDATE peers SET data_limit_bytes = ?, exp_ts = ?, pause_reason = ? WHERE system_name = ?",
-            (new_limit, new_exp, reason, system_name),
+            "UPDATE peers SET data_limit_bytes = ?, exp_ts = ?, total_days = ?, pause_reason = ? WHERE system_name = ?",
+            (new_limit, new_exp, new_total_days, reason, system_name),
         )
         conn.commit()
     finally:

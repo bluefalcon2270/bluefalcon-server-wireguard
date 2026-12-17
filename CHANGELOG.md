@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.20] - 2026-12-17
+### Added
+- **Multi-Select & Bulk Actions (`panel_plugin/routes.py`, `wireguard.html`):** Added row checkboxes, select-all toggle, `Actions` glass dropdown menu, and `POST /wireguard/api/peers/batch` supporting Enable, Disable, Add Traffic (+GB), Set Traffic Limit, Set Expiry (Days), Reset Traffic, and Delete Selected.
+- **Unified Config Manager & Edit User Modals:** Added App QR / Download QR tabs (via temporary `/api/qr-dl-info` + `/qr-dl/<token>`), Copy Link, and Download `.conf` in one Config Manager modal, plus limits/reset/delete in one Edit User modal.
+- **Total/Remaining Duration (`core/db.py`):** Added `total_days` column and automatic migration so the `Time` column displays `remaining/total` (e.g. `29/30d`).
+### Changed
+- **9-Column Users Table & Right-Aligned Info Icon:** Adopted balanced 9-column layout (`Check`, `Config`, `Edit`, `User`, `Enabled`, `Status`, `Traffic`, `Time`, `Speed`) with zero clipping and moved the desktop hero info icon to the right of metadata chips.
+- **Ecosystem Rename:** Renamed repository, folder, and display name to **BlueFalcon WireGuard Server** (`bluefalcon-wireguard-server`).
 ## [v1.19] - 2026-12-17
 ### Changed
 - **Zero-Shift Fixed Users Table & Sanaei-Style Traffic Capsule (`panel_plugin/templates/wireguard.html`):** Switched the Users table to `.bf-users-table` (`table-layout: fixed` with locked `<colgroup>` widths), uniform-width `.bf-online-pill` and `.bf-speed-pill` badges (eliminating column jitter during live 2s polling), and the sleek single-row `.bf-traffic-pill` (`used` | smooth 8 px green/amber/red progress bar | `limit`).
@@ -45,7 +53,7 @@
 
 ## [v1.10] - 2026-12-16
 ### Added
-- **AmneziaWG UDP Port-Conflict Guard (`core/ports.py`):** Checks `/opt/bluefalcon/amneziawg/data/amneziawg.db` so WireGuard UDP port selection never collides with BlueFalcon Server AmneziaWG.
+- **AmneziaWG UDP Port-Conflict Guard (`core/ports.py`):** Checks `/opt/bluefalcon/amneziawg/data/amneziawg.db` so WireGuard UDP port selection never collides with BlueFalcon AmneziaWG Server.
 - Expanded ecosystem integration test (`tests/test_wireguard_plugin.py`) to verify all **6** BlueFalcon plugins (`essentials`, `warp`, `openvpn`, `wireguard`, `amneziawg`, `xray`) mount side-by-side cleanly with zero collisions.
 
 ## [v1.9] - 2026-12-15
@@ -102,4 +110,4 @@
 
 ## [v1.0] - 2026-12-15
 ### Added
-- Initial repository scaffold for **BlueFalcon Server WireGuard** (Part of the [BlueFalcon Server Suite](https://github.com/bluefalcon2270/bluefalcon-server-suite)).
+- Initial repository scaffold for **BlueFalcon WireGuard Server** (Part of the [BlueFalcon Server Suite](https://github.com/bluefalcon2270/bluefalcon-server-suite)).

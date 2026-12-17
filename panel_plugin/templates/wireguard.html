@@ -11,7 +11,7 @@
     <div class="material-card p-5 sm:p-6 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 lg:gap-4">
             <div class="space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:gap-3 min-w-0">
-                <div class="bf-card-head-row lg:w-auto">
+                <div class="bf-card-head-row lg:w-auto lg:order-last">
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-bold uppercase tracking-wider text-gray-400 lg:hidden">WireGuard Server</span>
                         <button type="button" class="bf-info-tip" data-tip-title="WireGuard Server" data-tip="Kernel WireGuard interface wg0 (10.7.0.0/24). Open Settings (⚙) to change Port, DNS, or remove the server." aria-label="Info about WireGuard Server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
@@ -60,38 +60,64 @@
         </div>
     </div>
 
-    <!-- 3X-UI-Style Users Table (With Single-Line Header & + Add User Popup Button) -->
-    <div class="material-card overflow-hidden">
-        <div class="bf-card-row-head px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-3">
+    <!-- 3X-UI-Style Users Table (Single-Line Header, Bulk Actions Dropdown & + Add User) -->
+    <div class="material-card bf-table-card overflow-visible">
+        <div class="bf-card-row-head px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
                 <h3 class="text-sm font-bold text-gray-100 truncate">Users ({{ peers | length }})</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Users" data-tip="Scan the QR code in the WireGuard app or download the .conf file. Edit traffic/expiry limits, reset traffic, or flip Enabled to pause/resume." aria-label="Info about WireGuard Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Users" data-tip="Click Config for App QR, Download QR, link copy, or .conf download. Click Edit to update limits, reset traffic, or delete. Use checkboxes with Actions for bulk updates." aria-label="Info about WireGuard Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <button type="button" onclick="openWgAddModal()" class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                <span>Add User</span>
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="bf-bulk-menu-wrap" id="wg-bulk-wrap">
+                    <button type="button" id="wg-bulk-btn" onclick="toggleWgBulkMenu(event)" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 font-semibold text-xs transition inline-flex items-center gap-1 whitespace-nowrap">
+                        <span id="wg-bulk-label">Actions</span>
+                        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div id="wg-bulk-menu" class="bf-bulk-menu hidden">
+                        <button type="button" onclick="wgSelectAll(true)" class="bf-bulk-item">Select All</button>
+                        <button type="button" onclick="wgSelectAll(false)" class="bf-bulk-item">Deselect All</button>
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="runWgBatch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
+                        <button type="button" data-need-sel onclick="runWgBatch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="openWgBatchPrompt('add_traffic', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
+                        <button type="button" data-need-sel onclick="openWgBatchPrompt('set_traffic', 'Set Traffic Limit', 'New limit in GB (0 = ∞)', '100')" class="bf-bulk-item" disabled>Set Traffic Limit</button>
+                        <button type="button" data-need-sel onclick="openWgBatchPrompt('set_expiry', 'Set Expiry (Days)', 'Days from now (0 = ∞)', '30')" class="bf-bulk-item" disabled>Set Expiry (Days)</button>
+                        <button type="button" data-need-sel onclick="runWgBatch('reset_traffic')" class="bf-bulk-item" disabled>Reset Traffic</button>
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="runWgBatch('delete')" class="bf-bulk-item danger" disabled>Delete Selected</button>
+                    </div>
+                </div>
+                <button type="button" onclick="openWgAddModal()" class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Add User</span>
+                </button>
+            </div>
         </div>
         <div class="overflow-x-auto">
             <table class="bf-users-table text-left">
                 <colgroup>
-                    <col class="col-actions">
-                    <col class="col-enabled">
-                    <col class="col-online">
+                    <col class="col-check">
+                    <col class="col-config">
+                    <col class="col-edit">
                     <col class="col-user">
+                    <col class="col-enabled">
+                    <col class="col-status">
                     <col class="col-traffic">
+                    <col class="col-time">
                     <col class="col-speed">
-                    <col class="col-duration">
                 </colgroup>
                 <thead>
                     <tr class="text-gray-400 text-[11px] font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
-                        <th class="py-3.5 px-4 whitespace-nowrap">Actions</th>
-                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Enabled</th>
-                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Online</th>
-                        <th class="py-3.5 px-4 whitespace-nowrap">User</th>
-                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Traffic</th>
-                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Speed</th>
-                        <th class="py-3.5 px-3 text-center whitespace-nowrap">Duration</th>
+                        <th class="py-3.5 px-2 text-center"><input type="checkbox" id="wg-chk-all" onchange="wgSelectAll(this.checked)" class="bf-row-chk" aria-label="Select all users"></th>
+                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Config</th>
+                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Edit</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap">User</th>
+                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Enabled</th>
+                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Status</th>
+                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Traffic</th>
+                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Time</th>
+                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Speed</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#2C2C2E]">
@@ -104,42 +130,37 @@
                     {% set lim_gb = (lim_b / 1073741824) if lim_b > 0 else 0 %}
                     {% set pct = (100 if (lim_b > 0 and used_b >= lim_b) else ((used_b * 100 / lim_b) if lim_b > 0 else 0)) %}
                     {% set rem_days = 0 if p.exp_ts == 0 else (0 if p.exp_ts < now_ts else ((p.exp_ts - now_ts) // 86400) + 1) %}
+                    {% set tot_days = (p.total_days if (p.total_days and p.total_days >= rem_days) else rem_days) %}
                     <tr class="hover:bg-[#1F1F22]/70 transition-colors">
-                        <td class="py-3 px-4 whitespace-nowrap">
-                            <div class="bf-act-group">
-                                <button type="button" onclick="openQrModal('{{ p.system_name }}', '{{ p.display_name }}')" class="bf-act-icon-btn" title="Show QR Code" aria-label="Show QR Code">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h7"/></svg>
-                                </button>
-                                <a href="/wireguard/download/{{ p.system_name }}" class="bf-act-icon-btn" title="Download .conf" aria-label="Download config">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                                </a>
-                                <button type="button" onclick="openWgLimitsModal('{{ p.system_name }}', '{{ p.display_name }}', '{{ '%g'|format(lim_gb) }}', '{{ rem_days }}')" class="bf-act-icon-btn" title="Edit Limits" aria-label="Edit Limits">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                                </button>
-                                <button type="button" onclick="resetWgTraffic('{{ p.system_name }}')" class="bf-act-icon-btn" title="Reset Traffic" aria-label="Reset Traffic">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
-                                </button>
-                                <button type="button" onclick="revokeWgUser('{{ p.system_name }}')" class="bf-act-icon-btn danger" title="Delete User" aria-label="Delete User">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
-                                </button>
-                            </div>
+                        <td class="py-3 px-2 text-center">
+                            <input type="checkbox" class="bf-row-chk wg-user-chk" value="{{ p.system_name }}" onchange="syncWgBulkUI()" aria-label="Select {{ p.display_name }}">
                         </td>
-                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                        <td class="py-3 px-1.5 text-center">
+                            <button type="button" onclick="openWgConfigModal('{{ p.system_name }}', '{{ p.display_name }}')" class="bf-act-icon-btn mx-auto" title="Config Manager" aria-label="Config Manager">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h7"/></svg>
+                            </button>
+                        </td>
+                        <td class="py-3 px-1.5 text-center">
+                            <button type="button" onclick="openWgLimitsModal('{{ p.system_name }}', '{{ p.display_name }}', '{{ '%g'|format(lim_gb) }}', '{{ rem_days }}')" class="bf-act-icon-btn mx-auto" title="Edit User" aria-label="Edit User">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                            </button>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap overflow-hidden">
+                            <div class="font-bold text-gray-100 leading-tight truncate">{{ p.display_name }}</div>
+                            <div class="text-gray-500 font-mono text-[11px] mt-0.5 truncate">{{ p.ip_v4 }}</div>
+                        </td>
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
                             <button type="button" id="wg-toggle-{{ p.system_name }}" onclick="toggleWgUser('{{ p.system_name }}')" class="scroll-toggle {{ 'on' if p.status != 'paused' else 'off' }}" aria-label="Enable or pause user">
                                 <span class="thumb"></span>
                             </button>
                         </td>
-                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
                             <span id="wg-online-{{ p.system_name }}" class="bf-online-pill {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif st.get('online') %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 {% if p.status == 'paused' and p.pause_reason == 'quota' %}bg-[#F28B82]{% elif p.status == 'paused' and p.pause_reason == 'expired' %}bg-[#FDE293]{% elif st.get('online') %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
                                 {% if p.status == 'paused' and p.pause_reason == 'quota' %}Quota Reached{% elif p.status == 'paused' and p.pause_reason == 'expired' %}Expired{% elif st.get('online') %}Online{% else %}Offline{% endif %}
                             </span>
                         </td>
-                        <td class="py-3 px-4 whitespace-nowrap">
-                            <div class="font-bold text-gray-100 leading-tight truncate">{{ p.display_name }}</div>
-                            <div class="text-gray-500 font-mono text-[11px] mt-0.5 truncate">{{ p.ip_v4 }}</div>
-                        </td>
-                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
                             {% set vis_pct = (2.0 if (lim_b > 0 and used_b > 0 and pct < 2.0) else pct) %}
                             <div class="bf-traffic-pill">
                                 <span id="wg-total-{{ p.system_name }}" class="bf-traffic-used">{{ used_b | wg_bytes }}</span>
@@ -147,24 +168,24 @@
                                 <span id="wg-qlim-{{ p.system_name }}" class="bf-traffic-limit">{% if lim_b > 0 %}{{ lim_b | wg_bytes }}{% else %}∞{% endif %}</span>
                             </div>
                         </td>
-                        <td class="py-3 px-4 text-center whitespace-nowrap">
-                            <span id="wg-speed-{{ p.system_name }}" class="bf-speed-pill {% if not (spd_d or spd_u) %}idle{% endif %}">
-                                {% if spd_d or spd_u %}↑ {{ spd_u | wg_bytes }}/s / ↓ {{ spd_d | wg_bytes }}/s{% else %}—{% endif %}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
                             {% if p.exp_ts == 0 %}
                                 <span class="bf-dur-pill" title="Unlimited">∞</span>
                             {% elif p.exp_ts < now_ts %}
                                 <span class="bf-dur-pill expired">Expired</span>
                             {% else %}
-                                <span class="bf-dur-pill">{{ ((p.exp_ts - now_ts) // 86400) + 1 }}d</span>
+                                <span class="bf-dur-pill" title="{{ rem_days }} of {{ tot_days }} days left">{{ rem_days }}/{{ tot_days }}d</span>
                             {% endif %}
+                        </td>
+                        <td class="py-3 px-1.5 text-center whitespace-nowrap">
+                            <span id="wg-speed-{{ p.system_name }}" class="bf-speed-pill {% if not (spd_d or spd_u) %}idle{% endif %}">
+                                {% if spd_d or spd_u %}↑ {{ spd_u | wg_bytes }}/s / ↓ {{ spd_d | wg_bytes }}/s{% else %}—{% endif %}
+                            </span>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="7" class="py-10 text-center text-sm text-gray-500">No WireGuard users yet. Click <strong class="text-gray-300">+ Add User</strong> above.</td>
+                        <td colspan="9" class="py-10 text-center text-sm text-gray-500">No WireGuard users yet. Click <strong class="text-gray-300">+ Add User</strong> above.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -172,16 +193,32 @@
         </div>
     </div>
 
-    <!-- Large QR Modal -->
-    <div id="wg-qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4" onclick="closeQrModal()">
-        <div class="bg-[#1C1C1E] border border-[#2C2C2E] rounded-2xl max-w-lg w-full p-6 text-center space-y-4 shadow-2xl" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between">
-                <h3 id="wg-qr-title" class="text-lg font-bold text-white">User QR Code</h3>
-                <button type="button" onclick="closeQrModal()" class="text-gray-400 hover:text-white text-xl leading-none px-2">&times;</button>
+    <!-- Unified Config Manager Modal (App QR + Download Link QR + Copy Link + Download .conf) -->
+    <div id="wg-qr-modal" class="bf-modal-overlay hidden" onclick="closeQrModal()">
+        <div class="material-card bf-modal-box max-w-md text-center space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="wg-qr-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Config Manager</h3>
+                <button type="button" onclick="closeQrModal()" class="bf-modal-close" aria-label="Close Config Manager">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
             </div>
-            <p class="text-xs text-gray-400">Scan directly with the WireGuard mobile app.</p>
-            <div id="wg-qr-body" class="bg-white p-5 rounded-2xl mx-auto flex items-center justify-center overflow-hidden" style="width: min(82vw, 420px); height: min(82vw, 420px);"></div>
-            <button type="button" onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-white font-bold text-sm transition">Close</button>
+            <div class="bf-seg-switch">
+                <button type="button" id="wg-qr-tab-app" onclick="switchWgQrTab('app')" class="bf-seg-btn active">App QR</button>
+                <button type="button" id="wg-qr-tab-dl" onclick="switchWgQrTab('dl')" class="bf-seg-btn">Download QR</button>
+            </div>
+            <div id="wg-qr-body" class="bg-white p-4 rounded-2xl mx-auto flex items-center justify-center overflow-hidden" style="width: min(72vw, 300px); height: min(72vw, 300px);"></div>
+            <p id="wg-qr-hint" class="text-[11px] text-gray-400">Scan directly inside the WireGuard app.</p>
+            <div id="wg-qr-link-row" class="flex items-center gap-2">
+                <input id="wg-qr-url" type="text" readonly placeholder="Generating download link…" class="flex-1 px-3 py-2 rounded-xl font-mono text-xs text-gray-300 min-w-0">
+                <button type="button" onclick="copyWgQrUrl()" class="px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 text-xs font-bold shrink-0">Copy Link</button>
+            </div>
+            <div class="flex items-center justify-center gap-2.5 pt-1">
+                <a id="wg-cfg-dl-btn" href="#" class="flex-1 px-4 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition inline-flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Download .conf</span>
+                </a>
+                <button type="button" onclick="closeQrModal()" class="px-5 py-2.5 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-white font-bold text-xs transition">Close</button>
+            </div>
         </div>
     </div>
 
@@ -335,12 +372,12 @@
         </div>
     </div>
 
-    <!-- Edit User Limits Popup Modal -->
+    <!-- Unified Edit User Popup Modal (Limits, Reset Traffic, Delete) -->
     <div id="wg-limits-modal" class="bf-modal-overlay hidden" onclick="closeWgLimitsModal()">
         <div class="material-card bf-modal-box max-w-md space-y-4" onclick="event.stopPropagation()">
             <div class="flex items-center justify-between gap-3">
-                <h3 id="wg-limits-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Edit User Limits</h3>
-                <button type="button" onclick="closeWgLimitsModal()" class="bf-modal-close" aria-label="Close Edit Limits">
+                <h3 id="wg-limits-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Edit User</h3>
+                <button type="button" onclick="closeWgLimitsModal()" class="bf-modal-close" aria-label="Close Edit User">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
             </div>
@@ -356,8 +393,35 @@
                         <input id="wg-limits-days" type="number" value="0" min="0" max="3650" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                     </div>
                 </div>
-                <div class="flex justify-center pt-1">
-                    <button type="submit" class="w-full sm:w-auto sm:min-w-[160px] px-6 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition text-center">Save Limits</button>
+                <div class="flex items-center justify-center gap-2.5 pt-1">
+                    <button type="submit" class="flex-1 px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs sm:text-sm transition text-center">Save Changes</button>
+                    <button type="button" onclick="resetWgTraffic(document.getElementById('wg-limits-sysname').value)" class="px-4 py-2.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 font-semibold text-xs sm:text-sm transition whitespace-nowrap">Reset Traffic</button>
+                </div>
+            </form>
+            <div class="bf-danger-zone">
+                <div>
+                    <div class="text-xs font-bold text-[#F28B82]">Delete User</div>
+                    <div class="text-[11px] text-gray-400">Removes this user and revokes its WireGuard key permanently.</div>
+                </div>
+                <button type="button" onclick="closeWgLimitsModal(); revokeWgUser(document.getElementById('wg-limits-sysname').value);" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Action Value Prompt Modal -->
+    <div id="wg-batch-modal" class="bf-modal-overlay hidden" onclick="closeWgBatchModal()">
+        <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="wg-batch-title" class="text-base font-extrabold" style="color: var(--bf-text);">Bulk Update</h3>
+                <button type="button" onclick="closeWgBatchModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
+            <form onsubmit="submitWgBatchPrompt(event)" class="space-y-3.5">
+                <div>
+                    <label id="wg-batch-input-label" class="block text-xs font-semibold text-gray-400 mb-1">Value</label>
+                    <input id="wg-batch-input" type="number" min="0" step="any" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                </div>
+                <div class="flex justify-center">
+                    <button type="submit" class="w-full px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">Apply</button>
                 </div>
             </form>
         </div>
@@ -438,9 +502,122 @@
         }
         syncWgAddSubmitLabel();
     }
+    let wgCfgActiveUser = '';
+    let wgCfgAppSvg = '';
+    let wgCfgDlSvg = '';
+    let wgCfgDlUrl = '';
+    async function openWgConfigModal(sysName, displayName) {
+        wgCfgActiveUser = sysName;
+        wgCfgAppSvg = '';
+        wgCfgDlSvg = '';
+        wgCfgDlUrl = '';
+        const modal = document.getElementById('wg-qr-modal');
+        document.getElementById('wg-qr-title').textContent = `Config — ${displayName}`;
+        document.getElementById('wg-cfg-dl-btn').href = `/wireguard/download/${encodeURIComponent(sysName)}`;
+        const urlInp = document.getElementById('wg-qr-url');
+        if (urlInp) urlInp.value = '';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        switchWgQrTab('app');
+        try {
+            const [appRes, dlRes] = await Promise.all([
+                fetch(`/wireguard/api/qr/${encodeURIComponent(sysName)}`),
+                fetch(`/wireguard/api/qr-dl-info/${encodeURIComponent(sysName)}`),
+            ]);
+            if (appRes.ok) wgCfgAppSvg = await appRes.text();
+            if (dlRes.ok) {
+                const d = await dlRes.json();
+                if (d && d.ok) {
+                    wgCfgDlSvg = d.svg || '';
+                    wgCfgDlUrl = d.url || '';
+                    if (urlInp) urlInp.value = wgCfgDlUrl;
+                }
+            }
+            const curTab = document.getElementById('wg-qr-tab-dl')?.classList.contains('active') ? 'dl' : 'app';
+            renderWgQrBody(curTab);
+        } catch (_) {}
+    }
+    function renderWgQrBody(tab) {
+        const body = document.getElementById('wg-qr-body');
+        const svg = tab === 'dl' ? wgCfgDlSvg : wgCfgAppSvg;
+        if (svg) {
+            body.innerHTML = svg;
+            const el = body.querySelector('svg');
+            if (el) { el.style.width = '100%'; el.style.height = '100%'; el.setAttribute('shape-rendering', 'crispEdges'); }
+        } else {
+            body.innerHTML = '<span class="text-xs text-gray-600 p-4">QR unavailable — use Copy Link or Download .conf below.</span>';
+        }
+    }
+    function switchWgQrTab(tab) {
+        const isDl = tab === 'dl';
+        document.getElementById('wg-qr-tab-app')?.classList.toggle('active', !isDl);
+        document.getElementById('wg-qr-tab-dl')?.classList.toggle('active', isDl);
+        const hint = document.getElementById('wg-qr-hint');
+        if (hint) hint.textContent = isDl ? 'Scan with your phone camera to download the .conf file (expires in 10 min).' : 'Scan directly inside the WireGuard app.';
+        const body = document.getElementById('wg-qr-body');
+        if ((isDl && !wgCfgDlSvg && !wgCfgDlUrl) || (!isDl && !wgCfgAppSvg)) {
+            body.innerHTML = '<span class="text-xs text-gray-500">Loading QR…</span>';
+        } else {
+            renderWgQrBody(tab);
+        }
+    }
+    async function copyWgQrUrl() {
+        const v = document.getElementById('wg-qr-url')?.value;
+        if (!v) return;
+        try { await navigator.clipboard.writeText(v); showWgAlert('Download link copied.', false); } catch (_) {}
+    }
+    function openQrModal(sysName, displayName) { openWgConfigModal(sysName, displayName); }
+    let wgPendingBatchAction = '';
+    function getWgSelected() { return Array.from(document.querySelectorAll('.wg-user-chk:checked')).map(c => c.value); }
+    function syncWgBulkUI() {
+        const all = document.querySelectorAll('.wg-user-chk');
+        const sel = getWgSelected();
+        const master = document.getElementById('wg-chk-all');
+        if (master) { master.checked = all.length > 0 && sel.length === all.length; master.indeterminate = sel.length > 0 && sel.length < all.length; }
+        const lbl = document.getElementById('wg-bulk-label');
+        if (lbl) lbl.textContent = sel.length > 0 ? `Actions (${sel.length})` : 'Actions';
+        document.querySelectorAll('#wg-bulk-menu [data-need-sel]').forEach(b => { b.disabled = sel.length === 0; });
+    }
+    function wgSelectAll(state) {
+        document.querySelectorAll('.wg-user-chk').forEach(c => { c.checked = Boolean(state); });
+        syncWgBulkUI();
+        document.getElementById('wg-bulk-menu')?.classList.add('hidden');
+    }
+    function toggleWgBulkMenu(ev) { ev.stopPropagation(); syncWgBulkUI(); document.getElementById('wg-bulk-menu')?.classList.toggle('hidden'); }
+    function openWgBatchPrompt(action, title, label, defVal) {
+        if (!getWgSelected().length) return;
+        wgPendingBatchAction = action;
+        document.getElementById('wg-bulk-menu')?.classList.add('hidden');
+        document.getElementById('wg-batch-title').textContent = title;
+        document.getElementById('wg-batch-input-label').textContent = label;
+        const inp = document.getElementById('wg-batch-input');
+        inp.value = defVal;
+        inp.step = action === 'set_expiry' ? '1' : 'any';
+        const m = document.getElementById('wg-batch-modal');
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); inp.focus(); }
+    }
+    function closeWgBatchModal() { const m = document.getElementById('wg-batch-modal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+    async function submitWgBatchPrompt(e) { e.preventDefault(); const val = document.getElementById('wg-batch-input').value; closeWgBatchModal(); await runWgBatch(wgPendingBatchAction, val); }
+    async function runWgBatch(action, value) {
+        const users = getWgSelected();
+        document.getElementById('wg-bulk-menu')?.classList.add('hidden');
+        if (!users.length) return;
+        if (action === 'delete' && !confirm(`Permanently delete ${users.length} selected user(s)?`)) return;
+        if (action === 'reset_traffic' && !confirm(`Reset traffic to 0 for ${users.length} selected user(s)?`)) return;
+        const res = await fetch('/wireguard/api/peers/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, users, value }) });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { showWgAlert(data.error || 'Batch action failed.', true); return; }
+        showWgAlert(`Updated ${data.affected} user(s).`, false);
+        setTimeout(() => window.location.reload(), 300);
+    }
+    document.addEventListener('click', (e) => {
+        const w = document.getElementById('wg-bulk-wrap');
+        if (w && !w.contains(e.target)) document.getElementById('wg-bulk-menu')?.classList.add('hidden');
+    });
+
     function openWgLimitsModal(sysName, displayName, limitGb, remDays) {
         document.getElementById('wg-limits-sysname').value = sysName;
-        document.getElementById('wg-limits-title').textContent = `Limits — ${displayName}`;
+        document.getElementById('wg-limits-title').textContent = `Edit — ${displayName}`;
         document.getElementById('wg-limits-gb').value = limitGb || '0';
         document.getElementById('wg-limits-days').value = remDays || '0';
         const m = document.getElementById('wg-limits-modal');
@@ -530,6 +707,8 @@
             closeWgSettingsModal();
             closeWgAddModal();
             closeWgLimitsModal();
+            closeWgBatchModal();
+            closeQrModal();
         }
     });
 
@@ -632,33 +811,6 @@
             window.location.reload();
         } else {
             showWgAlert(data.error || 'Delete failed.', true);
-        }
-    }
-
-    async function openQrModal(sysName, displayName) {
-        const modal = document.getElementById('wg-qr-modal');
-        const title = document.getElementById('wg-qr-title');
-        const body = document.getElementById('wg-qr-body');
-        title.textContent = displayName + ' — QR Code';
-        body.innerHTML = '<span class="text-xs text-gray-500">Loading QR...</span>';
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        try {
-            const res = await fetch(`/wireguard/api/qr/${encodeURIComponent(sysName)}`);
-            if (!res.ok) {
-                body.innerHTML = '<span class="text-xs text-red-500 p-2">QR unavailable</span>';
-                return;
-            }
-            const svg = await res.text();
-            body.innerHTML = svg;
-            const svgEl = body.querySelector('svg');
-            if (svgEl) {
-                svgEl.style.width = '100%';
-                svgEl.style.height = '100%';
-                svgEl.setAttribute('shape-rendering', 'crispEdges');
-            }
-        } catch (_) {
-            body.innerHTML = '<span class="text-xs text-red-500">Failed to load QR</span>';
         }
     }
 

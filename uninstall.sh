@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BlueFalcon Server WireGuard — Unified Uninstaller
-# Version: v1.19
+# BlueFalcon WireGuard Server — Unified Uninstaller
+# Version: v1.20
 # Removes WireGuard (wg0), user configs, /opt/bluefalcon/wireguard & bf-wg
 # while strictly preserving WARP (wgcf).
 # ==============================================================================
@@ -17,7 +17,7 @@ readonly RED='\033[0;31m'
 readonly BOLD_BLUE='\033[1;34m'
 readonly NC='\033[0m'
 
-WG_VERSION="v1.19"
+WG_VERSION="v1.20"
 [[ -f "${INSTALL_DIR}/VERSION" ]] && WG_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 
 has_tty() {
@@ -38,7 +38,7 @@ fi
 if [[ "${BF_NON_INTERACTIVE:-0}" != "1" ]] && has_tty; then
     clear
     echo -e "${BOLD_BLUE}==================================================${NC}"
-    echo -e "${BOLD_BLUE}        Uninstall Server WireGuard (${WG_VERSION})        ${NC}"
+    echo -e "${BOLD_BLUE}        Uninstall WireGuard Server (${WG_VERSION})        ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
     echo -e "  Removes : WireGuard (wg0), user configs,"
@@ -46,7 +46,7 @@ if [[ "${BF_NON_INTERACTIVE:-0}" != "1" ]] && has_tty; then
     echo -e "  Keeps   : WARP (wgcf) & all other BlueFalcon tools"
     echo ""
     ans=""
-    read -rp "Uninstall BlueFalcon Server WireGuard? [y/N]: " ans </dev/tty || true
+    read -rp "Uninstall BlueFalcon WireGuard Server? [y/N]: " ans </dev/tty || true
     case "${ans}" in
         [Yy]|[Yy][Ee][Ss]) ;;
         *) exit 0 ;;
@@ -64,4 +64,4 @@ if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 &&
     systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
 fi
 
-echo -e "\n${GREEN}[✔] BlueFalcon Server WireGuard uninstalled.${NC}\n"
+echo -e "\n${GREEN}[✔] BlueFalcon WireGuard Server uninstalled.${NC}\n"

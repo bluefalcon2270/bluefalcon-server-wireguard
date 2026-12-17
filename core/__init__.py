@@ -1,1 +1,1 @@
-"""Core backend modules for BlueFalcon Server WireGuard."""
+"""Core backend modules for BlueFalcon WireGuard Server."""

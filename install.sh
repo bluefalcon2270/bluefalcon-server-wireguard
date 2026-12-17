@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BlueFalcon Server WireGuard — Unified Installer
-# Version: v1.19
+# BlueFalcon WireGuard Server — Unified Installer
+# Version: v1.20
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
 
 set -uo pipefail
 
-readonly WG_REPO="https://github.com/bluefalcon2270/bluefalcon-server-wireguard.git"
-readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-wireguard/main/VERSION"
+readonly WG_REPO="https://github.com/bluefalcon2270/bluefalcon-wireguard-server.git"
+readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-wireguard-server/main/VERSION"
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.19"
+readonly FALLBACK_VERSION="v1.20"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -86,7 +86,7 @@ check_wg_port_conflict() {
         local ovpn_match
         ovpn_match="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/opt/bluefalcon/openvpn/data/openvpn.db'); r=c.execute('SELECT protocol,port,is_installed FROM settings WHERE id=1').fetchone(); print('1' if (r and r[2]==1 and str(r[0]).lower()=='udp' and str(r[1])==sys.argv[1]) else '0')" "${port}" 2>/dev/null || echo '0')"
         if [[ "${ovpn_match}" == "1" ]]; then
-            echo "Port ${port}/udp is already in use by BlueFalcon Server OpenVPN."
+            echo "Port ${port}/udp is already in use by BlueFalcon OpenVPN Server."
             return 1
         fi
     fi
@@ -94,7 +94,7 @@ check_wg_port_conflict() {
         local xui_u
         xui_u="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/etc/x-ui/x-ui.db'); i=c.execute('SELECT remark FROM inbounds WHERE enable=1 AND port=?',(int(sys.argv[1]),)).fetchone(); print('1' if i else '0')" "${port}" 2>/dev/null || echo '0')"
         if [[ "${xui_u}" == "1" ]]; then
-            echo "Port ${port}/udp is already in use by 3X-UI (Server Xray)."
+            echo "Port ${port}/udp is already in use by 3X-UI (Xray Server)."
             return 1
         fi
     fi
@@ -139,6 +139,7 @@ sync_repo() {
     mkdir -p /opt/bluefalcon
     if [[ -d "${INSTALL_DIR}/.git" ]]; then
         echo -e "${CYAN}[*]${NC} Updating ${INSTALL_DIR}..."
+        git -C "${INSTALL_DIR}" remote set-url origin "${WG_REPO}" 2>/dev/null || true
         git -C "${INSTALL_DIR}" fetch --all --prune
         git -C "${INSTALL_DIR}" reset --hard origin/main
     else
@@ -184,7 +185,7 @@ collect_wg_config() {
     # Step 1: Port (1-65535)
     clear
     echo -e "${BOLD_BLUE}==================================================${NC}"
-    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${ver})       ${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${ver})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
     local def_port=""
@@ -207,7 +208,7 @@ collect_wg_config() {
     # Step 2: DNS
     clear
     echo -e "${BOLD_BLUE}==================================================${NC}"
-    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${ver})       ${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${ver})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
     echo -e "  ${CYAN}1.${NC} Cloudflare  (1.1.1.1 / 1.0.0.1)"
@@ -317,7 +318,7 @@ else:
                 done
             fi
         fi
-        echo -e "${GREEN}[✔]${NC} BlueFalcon Server WireGuard ($(get_local_version)) ready. Command: ${CYAN}bf-wg${NC}"
+        echo -e "${GREEN}[✔]${NC} BlueFalcon WireGuard Server ($(get_local_version)) ready. Command: ${CYAN}bf-wg${NC}"
         return 0
     fi
 
@@ -332,7 +333,7 @@ else:
         # Case 1B: Newer version available
         clear
         echo -e "${BOLD_BLUE}==================================================${NC}"
-        echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${local_ver:-unknown})       ${NC}"
+        echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${local_ver:-unknown})       ${NC}"
         echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
         echo -e "  Status          : ${GREEN}Already installed${NC}"
@@ -341,7 +342,7 @@ else:
         echo ""
 
         local upd=""
-        read_tty "Update BlueFalcon Server WireGuard to ${latest_ver}? [Y/n]: " upd
+        read_tty "Update BlueFalcon WireGuard Server to ${latest_ver}? [Y/n]: " upd
         case "${upd:-Y}" in
             [Nn]*)
                 launch_cli
@@ -352,7 +353,7 @@ else:
         # Case 1A: Fresh unified install (CLI + WireGuard wg0)
         clear
         echo -e "${BOLD_BLUE}==================================================${NC}"
-        echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${latest_ver})       ${NC}"
+        echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${latest_ver})       ${NC}"
         echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
         echo -e "  Dual-Stack WireGuard Server & User Manager"
@@ -361,7 +362,7 @@ else:
         echo ""
 
         local ans=""
-        read_tty "Install BlueFalcon Server WireGuard (${latest_ver})? [Y/n]: " ans
+        read_tty "Install BlueFalcon WireGuard Server (${latest_ver})? [Y/n]: " ans
         case "${ans:-Y}" in
             [Nn]*)
                 echo -e "\nCancelled."
@@ -384,7 +385,7 @@ else:
         bash "${INSTALL_DIR}/core/setup_server.sh" "${CFG_PORT}" "${CFG_DNS1}" "${CFG_DNS2}" || true
     fi
 
-    echo -e "\n${GREEN}[✔]${NC} BlueFalcon Server WireGuard ($(get_local_version)) ready! Use '${CYAN}bf-wg${NC}' anytime."
+    echo -e "\n${GREEN}[✔]${NC} BlueFalcon WireGuard Server ($(get_local_version)) ready! Use '${CYAN}bf-wg${NC}' anytime."
     sleep 1
     launch_cli
 }

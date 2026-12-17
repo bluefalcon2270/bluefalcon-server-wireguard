@@ -1,4 +1,4 @@
-"""1-minute expiry & data-limit enforcement for BlueFalcon Server WireGuard users."""
+"""1-minute expiry & data-limit enforcement for BlueFalcon WireGuard Server users."""
 
 from __future__ import annotations
 

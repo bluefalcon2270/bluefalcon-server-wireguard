@@ -1,4 +1,4 @@
-"""Unit & full 4-plugin side-by-side Panel Core integration tests for BlueFalcon Server WireGuard."""
+"""Unit & full 4-plugin side-by-side Panel Core integration tests for BlueFalcon WireGuard Server."""
 
 from __future__ import annotations
 
@@ -115,11 +115,11 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     modules_root = tmp_path / "modules"
     sibling_repos = {
         "essentials": GITHUB_ROOT / "11- BlueFalcon Server Essentials",
-        "warp": GITHUB_ROOT / "12- BlueFalcon Server WARP",
-        "openvpn": GITHUB_ROOT / "13- BlueFalcon Server OpenVPN",
+        "warp": GITHUB_ROOT / "12- BlueFalcon WARP Server",
+        "openvpn": GITHUB_ROOT / "13- BlueFalcon OpenVPN Server",
         "wireguard": REPO_ROOT,
-        "amneziawg": GITHUB_ROOT / "18- BlueFalcon Server AmneziaWG",
-        "xray": GITHUB_ROOT / "16- BlueFalcon Server Xray",
+        "amneziawg": GITHUB_ROOT / "18- BlueFalcon AmneziaWG Server",
+        "xray": GITHUB_ROOT / "16- BlueFalcon Xray Server",
     }
     expected_ids = []
     for mod_id, src in sibling_repos.items():

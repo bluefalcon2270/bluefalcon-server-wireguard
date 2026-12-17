@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BlueFalcon Server WireGuard — Standalone CLI (bf-wg)
-# Version: v1.19
+# BlueFalcon WireGuard Server — Standalone CLI (bf-wg)
+# Version: v1.20
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -11,12 +11,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 readonly SCRIPT_DIR
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
-readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-wireguard/main/VERSION"
+readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-wireguard-server/main/VERSION"
 
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.19"
+    WG_VERSION="v1.20"
 fi
 readonly WG_VERSION
 
@@ -636,7 +636,7 @@ menu_update_wireguard() {
     latest_ver="${latest_ver:-${WG_VERSION}}"
 
     echo -e "${BOLD_BLUE}==================================================${NC}"
-    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${WG_VERSION})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
 
@@ -654,7 +654,7 @@ menu_update_wireguard() {
     echo ""
 
     local upd=""
-    read_tty "Update BlueFalcon Server WireGuard to ${latest_ver}? [Y/n]: " upd || return 0
+    read_tty "Update BlueFalcon WireGuard Server to ${latest_ver}? [Y/n]: " upd || return 0
     case "${upd:-Y}" in
         [Nn]*) return 0 ;;
         *)
@@ -671,7 +671,7 @@ menu_update_wireguard() {
 }
 
 show_help() {
-    echo "BlueFalcon Server WireGuard (${WG_VERSION})"
+    echo "BlueFalcon WireGuard Server (${WG_VERSION})"
     echo ""
     echo "Usage: bf-wg [command]"
     echo ""
@@ -685,7 +685,7 @@ show_help() {
 show_main_menu() {
     clear
     echo -e "${BOLD_BLUE}==================================================${NC}"
-    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+    echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${WG_VERSION})       ${NC}"
     echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
     print_status_block
@@ -705,7 +705,7 @@ show_main_menu() {
 main() {
     case "${1:-}" in
         version|-v|--version)
-            echo "BlueFalcon Server WireGuard ${WG_VERSION}"
+            echo "BlueFalcon WireGuard Server ${WG_VERSION}"
             exit 0
             ;;
         help|-h|--help)
@@ -715,7 +715,7 @@ main() {
         status)
             echo ""
             echo -e "${BOLD_BLUE}==================================================${NC}"
-            echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server WireGuard (${WG_VERSION})       ${NC}"
+            echo -e "${BOLD_BLUE}       🦅 BlueFalcon WireGuard Server (${WG_VERSION})       ${NC}"
             echo -e "${BOLD_BLUE}==================================================${NC}"
             echo ""
             print_status_block

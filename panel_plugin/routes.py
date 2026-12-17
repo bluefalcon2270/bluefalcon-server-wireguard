@@ -1,11 +1,13 @@
-"""Drop-in Flask Blueprint for BlueFalcon Server WireGuard."""
+"""Drop-in Flask Blueprint for BlueFalcon WireGuard Server."""
 
 from __future__ import annotations
 
 import importlib
 import ipaddress
+import secrets
 import subprocess
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -68,6 +70,8 @@ def create_blueprint(app: Flask) -> Blueprint:
     configs_dir = Path(app.config.get("BF_WG_CONFIGS_DIR") or CONFIGS_DIR)
     modules_root = Path(app.config.get("BF_MODULES_ROOT") or "/opt/bluefalcon")
     db_mod.init_db(db_path)
+    qr_tokens_lock = threading.Lock()
+    qr_tokens: dict[str, tuple[str, float]] = {}
 
     bp = Blueprint(
         "bf_wireguard",
@@ -302,6 +306,91 @@ def create_blueprint(app: Flask) -> Blueprint:
             db_path=db_path,
         )
         return jsonify({"ok": True})
+
+    @bp.route("/api/peers/batch", methods=["POST"])
+    @login_required
+    def api_peers_batch():
+        payload = request.get_json(silent=True) or {}
+        action = str(payload.get("action") or "").strip().lower()
+        names = [str(n).strip() for n in (payload.get("users") or []) if str(n).strip()]
+        if not names:
+            return jsonify({"ok": False, "error": "Select at least one user."}), 400
+        if action not in {"enable", "disable", "reset_traffic", "add_traffic", "set_traffic", "set_expiry", "delete"}:
+            return jsonify({"ok": False, "error": "Invalid batch action."}), 400
+        val_raw = payload.get("value")
+        num_val = 0.0
+        if action in {"add_traffic", "set_traffic", "set_expiry"}:
+            try:
+                num_val = float(val_raw if val_raw not in (None, "") else 0)
+                if num_val < 0 or (action == "set_expiry" and num_val > 3650) or (action != "set_expiry" and num_val > 1_000_000):
+                    raise ValueError
+            except ValueError:
+                return jsonify({"ok": False, "error": "Invalid numeric value."}), 400
+
+        dump = svc_mod.read_live_wg_dump() if action == "reset_traffic" else {}
+        affected = 0
+        for sys_name in names:
+            peer = db_mod.get_peer(sys_name, db_path=db_path)
+            if not peer:
+                continue
+            if action == "enable":
+                db_mod.set_peer_status(sys_name, "active", db_path=db_path)
+                if PEER_OPS.is_file() and peer.get("pub_key"):
+                    subprocess.run(["bash", str(PEER_OPS), "resume_peer", sys_name, peer["pub_key"], peer["ip_v4"], peer["ip_v6"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            elif action == "disable":
+                db_mod.set_peer_status(sys_name, "paused", pause_reason="manual", db_path=db_path)
+                if PEER_OPS.is_file() and peer.get("pub_key"):
+                    subprocess.run(["bash", str(PEER_OPS), "pause_peer", peer["pub_key"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            elif action == "reset_traffic":
+                lv = dump.get(peer.get("pub_key") or "") or {}
+                db_mod.reset_peer_traffic(sys_name, cur_live_rx=int(lv.get("rx") or 0), cur_live_tx=int(lv.get("tx") or 0), db_path=db_path)
+            elif action == "add_traffic":
+                db_mod.update_peer_limits(sys_name, add_data_gb=num_val, db_path=db_path)
+            elif action == "set_traffic":
+                db_mod.update_peer_limits(sys_name, data_limit_gb=num_val, db_path=db_path)
+            elif action == "set_expiry":
+                db_mod.update_peer_limits(sys_name, exp_days=int(num_val), db_path=db_path)
+            elif action == "delete":
+                if PEER_OPS.is_file():
+                    subprocess.run(["bash", str(PEER_OPS), "delete_peer", sys_name, peer.get("pub_key") or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                db_mod.delete_peer(sys_name, db_path=db_path)
+            affected += 1
+        return jsonify({"ok": True, "affected": affected})
+
+    @bp.route("/api/qr-dl-info/<system_name>")
+    @login_required
+    def api_qr_dl_info(system_name: str):
+        peer = db_mod.get_peer(system_name, db_path=db_path)
+        if not peer:
+            return jsonify({"ok": False, "error": "User not found."}), 404
+        conf_file = configs_dir / f"{peer['system_name']}.conf"
+        if not conf_file.is_file():
+            return jsonify({"ok": False, "error": "Config file (.conf) not found for this user."}), 404
+        now = time.time()
+        token = secrets.token_urlsafe(12)
+        with qr_tokens_lock:
+            for t in [k for k, (_, exp) in qr_tokens.items() if exp < now]:
+                qr_tokens.pop(t, None)
+            qr_tokens[token] = (peer["system_name"], now + 600)
+        dl_url = f"{request.url_root.rstrip('/')}/wireguard/qr-dl/{token}"
+        return jsonify({"ok": True, "url": dl_url, "svg": svc_mod.generate_qr_svg(dl_url), "expires_in": 600})
+
+    @bp.route("/qr-dl/<token>")
+    def qr_download_config(token: str):
+        now = time.time()
+        with qr_tokens_lock:
+            entry = qr_tokens.get(token)
+        if not entry or entry[1] < now:
+            abort(404)
+        peer = db_mod.get_peer(entry[0], db_path=db_path)
+        if not peer:
+            abort(404)
+        conf_file = configs_dir / f"{peer['system_name']}.conf"
+        if not conf_file.is_file():
+            abort(404)
+        srv_name = svc_mod.get_server_display_name()
+        dl_name = svc_mod.build_safe_conf_filename(srv_name, peer["display_name"])
+        return send_file(str(conf_file), as_attachment=True, download_name=dl_name)
 
     @bp.route("/api/toggle/<system_name>", methods=["POST"])
     @login_required
