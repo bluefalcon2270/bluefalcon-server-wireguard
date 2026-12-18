@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon WireGuard Server — Standalone CLI (bf-wg)
-# Version: v1.21
+# Version: v1.22
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     WG_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    WG_VERSION="v1.21"
+    WG_VERSION="v1.22"
 fi
 readonly WG_VERSION
 
@@ -293,7 +293,7 @@ print(p['system_name'], p['ip_v4'], p['ip_v6'])
         pause_prompt
         return 0
     }
-    pub="$(printf '%s\n' "${out}" | awk -F= '$1=="PUBKEY"{print $2; exit}')"
+    pub="$(printf '%s\n' "${out}" | sed -n 's/^PUBKEY=//p' | head -n1)"
     (cd "${SCRIPT_DIR}" && python3 -c "import sys; from core.db import set_peer_pub_key; set_peer_pub_key(sys.argv[1], sys.argv[2])" "${sys_name}" "${pub}")
 
     local conf_file="${SCRIPT_DIR}/configs/${sys_name}.conf"

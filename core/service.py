@@ -148,7 +148,7 @@ def collect_peer_traffic(
         for p in peers:
             name = p["system_name"]
             pub = p["pub_key"]
-            live = dump.get(pub) if pub else None
+            live = (dump.get(pub) or (dump.get(pub + "=") if (len(pub) == 43 and not pub.endswith("=")) else None)) if pub else None
             handshake = live["handshake"] if live else 0
             online = bool(handshake > 0 and (now - handshake) <= ONLINE_HANDSHAKE_WINDOW)
 

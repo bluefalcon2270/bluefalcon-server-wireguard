@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.22] - 2026-12-19
+### Fixed
+- **Truncated `PUBKEY=` Bug Breaking Live Traffic & Status (`install.sh`, `cli.sh`, `core/db.py`, `core/service.py`, `core/expiry.py`):** Replaced `awk -F=` (which stripped the trailing `=` from 44-char base64 WireGuard public keys on bulk-installed and CLI-created users, causing `Status` to stay `Offline` and `Traffic` to stay `0 B`) with `sed -n 's/^PUBKEY=//p'`, added automatic DB self-healing for already-created peers in `init_db()`, and added regression test `test_wg_truncated_pub_key_auto_heal_and_traffic_match`.
+
 ## [v1.21] - 2026-12-17
 ### Changed
 - **Local Workspace Layout:** Updated `.agents/AGENTS.md` and `tests/test_wireguard_plugin.py` sibling repository paths (`Panel`, `Essentials`, `WARP`, `OpenVPN`, `AmneziaWG`, `Xray`) to match `d:\Dev\Github\BlueFalcon\10- Server Suite\`.

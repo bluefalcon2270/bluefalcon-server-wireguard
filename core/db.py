@@ -109,6 +109,7 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             """
         )
         _ensure_peer_columns(conn)
+        _repair_truncated_pub_keys(conn, db_path)
         conn.commit()
     finally:
         conn.close()
@@ -218,6 +219,42 @@ def add_peer(
     return peer
 
 
+_TRUNCATED_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}$")
+
+
+def normalize_pub_key(pub_key: str) -> str:
+    clean = (pub_key or "").strip()
+    if _TRUNCATED_KEY_RE.match(clean):
+        return clean + "="
+    return clean
+
+
+def _repair_truncated_pub_keys(conn: sqlite3.Connection, db_path: Path) -> None:
+    """Auto-heal peers whose 44-char base64 pub_key lost its trailing '=' from legacy awk -F= parsing."""
+    keys_dir = db_path.resolve().parent.parent / "keys"
+    rows = conn.execute("SELECT system_name, pub_key FROM peers").fetchall()
+    for row in rows:
+        name = str(row["system_name"] or "")
+        pub = str(row["pub_key"] or "").strip()
+        fixed = ""
+        if not pub or _TRUNCATED_KEY_RE.match(pub):
+            key_file = keys_dir / f"{name}_public.key"
+            if key_file.is_file():
+                try:
+                    disk_key = key_file.read_text(encoding="utf-8", errors="ignore").strip()
+                    if disk_key:
+                        fixed = normalize_pub_key(disk_key)
+                except OSError:
+                    pass
+            if not fixed and _TRUNCATED_KEY_RE.match(pub):
+                fixed = pub + "="
+        if fixed and fixed != pub:
+            conn.execute(
+                "UPDATE peers SET pub_key = ? WHERE system_name = ?",
+                (fixed, name),
+            )
+
+
 def set_peer_pub_key(
     system_name: str, pub_key: str, db_path: Path = DEFAULT_DB_PATH
 ) -> None:
@@ -226,7 +263,7 @@ def set_peer_pub_key(
     try:
         conn.execute(
             "UPDATE peers SET pub_key = ? WHERE system_name = ?",
-            (pub_key.strip(), system_name),
+            (normalize_pub_key(pub_key), system_name),
         )
         conn.commit()
     finally:

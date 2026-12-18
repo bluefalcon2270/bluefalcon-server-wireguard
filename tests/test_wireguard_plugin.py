@@ -278,3 +278,36 @@ def test_wg_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_wg_truncated_pub_key_auto_heal_and_traffic_match(tmp_path: Path):
+    import sqlite3
+    import time
+
+    from core.db import get_peer, init_db
+    from core.service import collect_peer_traffic
+
+    db_path = tmp_path / "data" / "wireguard.db"
+    trunc_key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/abcde"  # 43 chars (missing '=')
+    full_key = trunc_key + "="
+    add_peer("Blue1", pub_key=trunc_key, db_path=db_path)
+
+    # Simulate legacy DB row stored without trailing '='
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE peers SET pub_key = ? WHERE system_name = 'Blue1'", (trunc_key,))
+    conn.commit()
+    conn.close()
+
+    # init_db() auto-heals the 43-char base64 key back to 44 chars with '='
+    init_db(db_path)
+    healed = get_peer("Blue1", db_path=db_path)
+    assert healed is not None and healed["pub_key"] == full_key
+
+    traffic = collect_peer_traffic(
+        db_path=db_path,
+        live_dump={full_key: {"handshake": int(time.time()), "rx": 1024, "tx": 4096}},
+    )
+    assert traffic["Blue1"]["online"] is True
+    assert traffic["Blue1"]["down"] == 4096
+    assert traffic["Blue1"]["up"] == 1024
+    assert traffic["Blue1"]["total"] == 5120

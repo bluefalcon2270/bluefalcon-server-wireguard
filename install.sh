@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon WireGuard Server — Unified Installer
-# Version: v1.21
+# Version: v1.22
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.21"
+readonly FALLBACK_VERSION="v1.22"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -307,7 +307,7 @@ else:
                     else
                         read -r sys_name ip4 ip6 <<< "${meta}"
                         if out="$(bash "${INSTALL_DIR}/core/peer_ops.sh" add_peer "${sys_name}" "${ip4}" "${ip6}")"; then
-                            pub="$(printf '%s\n' "${out}" | awk -F= '$1=="PUBKEY"{print $2; exit}')"
+                            pub="$(printf '%s\n' "${out}" | sed -n 's/^PUBKEY=//p' | head -n1)"
                             (cd "${INSTALL_DIR}" && python3 -c "import sys; from core.db import set_peer_pub_key; set_peer_pub_key(sys.argv[1], sys.argv[2])" "${sys_name}" "${pub}") || true
                             echo -e "  ${GREEN}[✔]${NC} Created user '${sys_name}' (${ip4})."
                         else

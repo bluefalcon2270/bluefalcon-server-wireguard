@@ -35,7 +35,7 @@ def enforce_expiries(
     for peer in list_peers(db_path):
         sys_name = peer["system_name"]
         pub_key = peer.get("pub_key") or ""
-        live = dump.get(pub_key) if pub_key else None
+        live = (dump.get(pub_key) or (dump.get(pub_key + "=") if (len(pub_key) == 43 and not pub_key.endswith("=")) else None)) if pub_key else None
         new_rx, new_tx = checkpoint_peer_traffic(
             sys_name,
             live["rx"] if live else None,
