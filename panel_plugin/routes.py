@@ -23,6 +23,7 @@ from flask import (
     request,
     send_file,
 )
+from jinja2 import TemplateNotFound
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 MODULE_DIR = PLUGIN_DIR.parent
@@ -368,12 +369,105 @@ def create_blueprint(app: Flask) -> Blueprint:
             return jsonify({"ok": False, "error": "Config file (.conf) not found for this user."}), 404
         now = time.time()
         token = secrets.token_urlsafe(12)
+        expires_in = 86400
         with qr_tokens_lock:
             for t in [k for k, (_, exp) in qr_tokens.items() if exp < now]:
                 qr_tokens.pop(t, None)
-            qr_tokens[token] = (peer["system_name"], now + 600)
-        dl_url = f"{request.url_root.rstrip('/')}/wireguard/qr-dl/{token}"
-        return jsonify({"ok": True, "url": dl_url, "svg": svc_mod.generate_qr_svg(dl_url), "expires_in": 600})
+            qr_tokens[token] = (peer["system_name"], now + expires_in)
+        base_url = request.url_root.rstrip("/")
+        dl_url = f"{base_url}/wireguard/qr-dl/{token}"
+        status_url = f"{base_url}/wireguard/status/{token}"
+        return jsonify(
+            {
+                "ok": True,
+                "url": dl_url,
+                "status_url": status_url,
+                "svg": svc_mod.generate_qr_svg(dl_url),
+                "expires_in": expires_in,
+            }
+        )
+
+    @bp.route("/status/<token>")
+    def public_user_status(token: str):
+        now = time.time()
+        with qr_tokens_lock:
+            entry = qr_tokens.get(token)
+        if not entry or entry[1] < now:
+            abort(404)
+        peer = db_mod.get_peer(entry[0], db_path=db_path)
+        if not peer:
+            abort(404)
+        traffic_map = svc_mod.collect_peer_traffic(db_path=db_path)
+        st = traffic_map.get(peer["system_name"], {})
+        used_b = int(st.get("total", int(peer.get("rx") or 0) + int(peer.get("tx") or 0)))
+        lim_b = int(peer.get("data_limit_bytes") or 0)
+        pct = min(100.0, (used_b * 100.0 / lim_b)) if lim_b > 0 else 0.0
+        rem_b = max(0, lim_b - used_b) if lim_b > 0 else 0
+
+        def _fmt(num: int) -> str:
+            val = float(max(0, num))
+            for unit in ("B", "KB", "MB", "GB", "TB"):
+                if val < 1024 or unit == "TB":
+                    return f"{int(val)} B" if unit == "B" else f"{val:.2f} {unit}"
+                val /= 1024.0
+            return "0 B"
+
+        exp_ts = int(peer.get("exp_ts") or 0)
+        now_i = int(now)
+        if exp_ts <= 0:
+            time_text = "Unlimited"
+        elif exp_ts < now_i:
+            time_text = "Expired"
+        else:
+            rem_days = ((exp_ts - now_i) // 86400) + 1
+            tot_days = int(peer.get("total_days") or 0)
+            tot_days = tot_days if tot_days >= rem_days else rem_days
+            time_text = f"{rem_days} of {tot_days} days left"
+
+        status_val = peer.get("status") or "active"
+        pause_reason = peer.get("pause_reason") or ""
+        if status_val == "paused" and pause_reason == "quota":
+            status_label, status_tone = "Quota Reached", "err"
+        elif status_val == "paused" and pause_reason == "expired":
+            status_label, status_tone = "Expired", "warn"
+        elif status_val == "paused":
+            status_label, status_tone = "Paused", "idle"
+        elif st.get("online"):
+            status_label, status_tone = "Online", "ok"
+        else:
+            status_label, status_tone = "Active", "ok"
+
+        conf_file = configs_dir / f"{peer['system_name']}.conf"
+        app_qr_svg = (
+            svc_mod.generate_qr_svg(conf_file.read_text(encoding="utf-8"))
+            if conf_file.is_file()
+            else None
+        )
+        ctx = {
+            "protocol": "WireGuard",
+            "server_name": svc_mod.get_server_display_name(),
+            "display_name": peer["display_name"],
+            "status_label": status_label,
+            "status_tone": status_tone,
+            "used_text": _fmt(used_b),
+            "limit_text": _fmt(lim_b) if lim_b > 0 else "Unlimited",
+            "remaining_text": _fmt(rem_b) if lim_b > 0 else "Unlimited",
+            "pct": pct,
+            "bar_tone": "over" if (lim_b > 0 and pct >= 95) else ("warn" if (lim_b > 0 and pct >= 75) else ""),
+            "time_text": time_text,
+            "app_qr_svg": app_qr_svg,
+            "download_url": f"{request.url_root.rstrip('/')}/wireguard/qr-dl/{token}",
+        }
+        try:
+            return render_template("partials/user_status.html", **ctx)
+        except TemplateNotFound:
+            return (
+                f"<!doctype html><html><head><title>{ctx['display_name']} | WireGuard Status</title></head>"
+                f"<body><h1>{ctx['display_name']}</h1><p>{ctx['status_label']}</p>"
+                f"<p>Data: {ctx['used_text']} / {ctx['limit_text']}</p>"
+                f"<p>Time: {ctx['time_text']}</p>"
+                f"<a href='{ctx['download_url']}'>Download Config File</a></body></html>"
+            )
 
     @bp.route("/qr-dl/<token>")
     def qr_download_config(token: str):

@@ -212,6 +212,21 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert tog.status_code == 200
     assert tog.get_json()["status"] == "paused"
 
+    # Search/filter bar & public read-only user status page
+    wg_with_users = client.get("/wireguard/").data
+    assert b'id="wg-user-search"' in wg_with_users
+    assert b'data-wg-filter="online"' in wg_with_users
+    wg_cfgs = modules_root / "wireguard" / "configs"
+    wg_cfgs.mkdir(parents=True, exist_ok=True)
+    (wg_cfgs / "pixel9.conf").write_text("[Interface]\nPrivateKey = x\n", encoding="utf-8")
+    qinfo = client.get("/wireguard/api/qr-dl-info/pixel9").get_json()
+    assert qinfo["ok"] is True and "/wireguard/status/" in qinfo["status_url"]
+    tok = qinfo["status_url"].split("/wireguard/status/")[1]
+    anon = panel_app.test_client()
+    st = anon.get(f"/wireguard/status/{tok}")
+    assert st.status_code == 200 and b"pixel9" in st.data
+    assert anon.get("/wireguard/status/bad-tok").status_code == 404
+
     rev = client.post("/wireguard/api/revoke/pixel9")
     assert rev.status_code == 200
     assert rev.get_json()["ok"] is True

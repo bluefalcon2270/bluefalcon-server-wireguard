@@ -94,6 +94,19 @@
                 </button>
             </div>
         </div>
+        {% if peers %}
+        <div class="bf-user-filter-bar">
+            <div class="bf-user-search-wrap">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+                <input id="wg-user-search" type="search" placeholder="Search users or IP..." oninput="filterWgUsers()" class="bf-user-search" aria-label="Search WireGuard users">
+            </div>
+            <div class="bf-filter-pills" role="group" aria-label="Filter users">
+                <button type="button" data-wg-filter="all" onclick="setWgFilter('all')" class="bf-filter-pill is-active">All</button>
+                <button type="button" data-wg-filter="online" onclick="setWgFilter('online')" class="bf-filter-pill">Online</button>
+                <button type="button" data-wg-filter="paused" onclick="setWgFilter('paused')" class="bf-filter-pill">Paused</button>
+            </div>
+        </div>
+        {% endif %}
         <div class="overflow-x-auto">
             <table class="bf-users-table text-left">
                 <colgroup>
@@ -131,7 +144,7 @@
                     {% set pct = (100 if (lim_b > 0 and used_b >= lim_b) else ((used_b * 100 / lim_b) if lim_b > 0 else 0)) %}
                     {% set rem_days = 0 if p.exp_ts == 0 else (0 if p.exp_ts < now_ts else ((p.exp_ts - now_ts) // 86400) + 1) %}
                     {% set tot_days = (p.total_days if (p.total_days and p.total_days >= rem_days) else rem_days) %}
-                    <tr class="hover:bg-[#1F1F22]/70 transition-colors">
+                    <tr class="hover:bg-[#1F1F22]/70 transition-colors" data-user-row="{{ p.system_name }}" data-search="{{ (p.display_name ~ ' ' ~ p.system_name ~ ' ' ~ (p.ip_v4 or ''))|lower }}" data-online="{{ '1' if st.get('online') else '0' }}" data-paused="{{ '1' if p.status == 'paused' else '0' }}">
                         <td class="py-3 px-2 text-center">
                             <input type="checkbox" class="bf-row-chk wg-user-chk" value="{{ p.system_name }}" onchange="syncWgBulkUI()" aria-label="Select {{ p.display_name }}">
                         </td>
@@ -211,6 +224,10 @@
             <div id="wg-qr-link-row" class="flex items-center gap-2">
                 <input id="wg-qr-url" type="text" readonly placeholder="Generating download link…" class="flex-1 px-3 py-2 rounded-xl font-mono text-xs text-gray-300 min-w-0">
                 <button type="button" onclick="copyWgQrUrl()" class="px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 text-xs font-bold shrink-0">Copy Link</button>
+            </div>
+            <div class="flex items-center gap-2">
+                <input id="wg-status-url" type="text" readonly placeholder="Read-only user status link" class="flex-1 px-3 py-2 rounded-xl font-mono text-xs text-gray-300 min-w-0">
+                <button type="button" onclick="copyWgStatusUrl()" class="px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 text-xs font-bold shrink-0">Status Link</button>
             </div>
             <div class="flex items-center justify-center gap-2.5 pt-1">
                 <a id="wg-cfg-dl-btn" href="#" class="flex-1 px-4 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition inline-flex items-center justify-center gap-1.5">
@@ -515,7 +532,9 @@
         document.getElementById('wg-qr-title').textContent = `Config — ${displayName}`;
         document.getElementById('wg-cfg-dl-btn').href = `/wireguard/download/${encodeURIComponent(sysName)}`;
         const urlInp = document.getElementById('wg-qr-url');
+        const statusInp = document.getElementById('wg-status-url');
         if (urlInp) urlInp.value = '';
+        if (statusInp) statusInp.value = '';
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         switchWgQrTab('app');
@@ -531,6 +550,7 @@
                     wgCfgDlSvg = d.svg || '';
                     wgCfgDlUrl = d.url || '';
                     if (urlInp) urlInp.value = wgCfgDlUrl;
+                    if (statusInp) statusInp.value = d.status_url || '';
                 }
             }
             const curTab = document.getElementById('wg-qr-tab-dl')?.classList.contains('active') ? 'dl' : 'app';
@@ -553,7 +573,7 @@
         document.getElementById('wg-qr-tab-app')?.classList.toggle('active', !isDl);
         document.getElementById('wg-qr-tab-dl')?.classList.toggle('active', isDl);
         const hint = document.getElementById('wg-qr-hint');
-        if (hint) hint.textContent = isDl ? 'Scan with your phone camera to download the .conf file (expires in 10 min).' : 'Scan directly inside the WireGuard app.';
+        if (hint) hint.textContent = isDl ? 'Scan with your phone camera to download the .conf file (valid 24 hours).' : 'Scan directly inside the WireGuard app.';
         const body = document.getElementById('wg-qr-body');
         if ((isDl && !wgCfgDlSvg && !wgCfgDlUrl) || (!isDl && !wgCfgAppSvg)) {
             body.innerHTML = '<span class="text-xs text-gray-500">Loading QR…</span>';
@@ -565,6 +585,11 @@
         const v = document.getElementById('wg-qr-url')?.value;
         if (!v) return;
         try { await navigator.clipboard.writeText(v); showWgAlert('Download link copied.', false); } catch (_) {}
+    }
+    async function copyWgStatusUrl() {
+        const v = document.getElementById('wg-status-url')?.value;
+        if (!v) return;
+        try { await navigator.clipboard.writeText(v); showWgAlert('Read-only status link copied.', false); } catch (_) {}
     }
     function openQrModal(sysName, displayName) { openWgConfigModal(sysName, displayName); }
     let wgPendingBatchAction = '';
@@ -801,6 +826,33 @@
             btn.classList.toggle('on', data.status !== 'paused');
             btn.classList.toggle('off', data.status === 'paused');
         }
+        const row = document.querySelector(`tr[data-user-row="${CSS.escape(sysName)}"]`);
+        if (row) {
+            row.dataset.paused = data.status === 'paused' ? '1' : '0';
+            filterWgUsers();
+        }
+    }
+
+    let wgFilterState = 'all';
+    function setWgFilter(mode) {
+        wgFilterState = mode;
+        document.querySelectorAll('[data-wg-filter]').forEach(b => {
+            b.classList.toggle('is-active', b.dataset.wgFilter === mode);
+        });
+        filterWgUsers();
+    }
+    function filterWgUsers() {
+        const q = (document.getElementById('wg-user-search')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('tr[data-user-row]').forEach(row => {
+            const hay = row.dataset.search || '';
+            const isOnline = row.dataset.online === '1';
+            const isPaused = row.dataset.paused === '1';
+            const matchText = !q || hay.includes(q);
+            const matchMode = wgFilterState === 'all'
+                || (wgFilterState === 'online' && isOnline)
+                || (wgFilterState === 'paused' && isPaused);
+            row.style.display = (matchText && matchMode) ? '' : 'none';
+        });
     }
 
     async function revokeWgUser(sysName) {
@@ -857,6 +909,11 @@
                     tg.classList.toggle('on', st.status !== 'paused');
                     tg.classList.toggle('off', st.status === 'paused');
                 }
+                const rowEl = document.querySelector(`tr[data-user-row="${CSS.escape(name)}"]`);
+                if (rowEl) {
+                    rowEl.dataset.online = st.online ? '1' : '0';
+                    if (st.status) rowEl.dataset.paused = st.status === 'paused' ? '1' : '0';
+                }
                 if (onl) {
                     if (st.status === 'paused' && st.pause_reason === 'quota') {
                         onl.className = 'bf-online-pill bg-[#3B1A1A] text-[#F28B82]';
@@ -872,6 +929,7 @@
                     }
                 }
             }
+            if (wgFilterState !== 'all') filterWgUsers();
         } catch (_) {}
     }, 2000);
     {% endif %}
