@@ -16,7 +16,12 @@ from typing import Any
 from .db import DEFAULT_DB_PATH, list_peers
 
 PANEL_DB_PATH = Path(
-    os.environ.get("BF_PANEL_DB_PATH", "/opt/bluefalcon/panel/data/panel.db")
+    os.environ.get(
+        "BF_PANEL_DB_PATH",
+        "/opt/bluefalcon/suite/data/panel.db"
+        if Path("/opt/bluefalcon/suite/data/panel.db").is_file()
+        else "/opt/bluefalcon/panel/data/panel.db",
+    )
 )
 ONLINE_HANDSHAKE_WINDOW = 180  # seconds
 

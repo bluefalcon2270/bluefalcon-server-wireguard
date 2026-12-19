@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.25] - 2026-12-19
+### Changed
+- **Unified Server Suite Compatibility:** Updated Web Panel DB lookups (`core/service.py`), test imports, and README links to use the unified **BlueFalcon Server Suite v10.0** (`/opt/bluefalcon/suite`, with `/opt/bluefalcon/panel` fallback).
+
 ## [v1.24] - 2026-12-19
 ### Changed
 - **Shared VPN UI Macros (`panel_plugin/templates/wireguard.html`):** Migrated the bulk actions dropdown, user search/filter bar, 9-column table header, and bulk value prompt modal to Panel Core's shared `partials/vpn_macros.html` and semantic `.bf-btn-*` classes.
