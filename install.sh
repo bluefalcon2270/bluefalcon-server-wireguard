@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon WireGuard Server — Unified Installer
-# Version: v1.23
+# Version: v1.24
 # Install Path: /opt/bluefalcon/wireguard
 # Global Shortcut: bf-wg
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly WG_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefa
 readonly INSTALL_DIR="/opt/bluefalcon/wireguard"
 readonly BIN_CMD="/usr/local/bin/bf-wg"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.23"
+readonly FALLBACK_VERSION="v1.24"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'

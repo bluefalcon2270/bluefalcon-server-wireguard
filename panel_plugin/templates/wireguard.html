@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/vpn_macros.html' import vpn_bulk_actions_menu, vpn_user_filter_bar, vpn_users_table_head, vpn_batch_prompt_modal %}
 {% block title %}WireGuard | BlueFalcon Panel{% endblock %}
 {% block header_title %}WireGuard{% endblock %}
 
@@ -68,71 +69,19 @@
                 <button type="button" class="bf-info-tip" data-tip-title="WireGuard Users" data-tip="Click Config for App QR, Download QR, link copy, or .conf download. Click Edit to update limits, reset traffic, or delete. Use checkboxes with Actions for bulk updates." aria-label="Info about WireGuard Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-                <div class="bf-bulk-menu-wrap" id="wg-bulk-wrap">
-                    <button type="button" id="wg-bulk-btn" onclick="toggleWgBulkMenu(event)" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-gray-200 font-semibold text-xs transition inline-flex items-center gap-1 whitespace-nowrap">
-                        <span id="wg-bulk-label">Actions</span>
-                        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                    </button>
-                    <div id="wg-bulk-menu" class="bf-bulk-menu hidden">
-                        <button type="button" onclick="wgSelectAll(true)" class="bf-bulk-item">Select All</button>
-                        <button type="button" onclick="wgSelectAll(false)" class="bf-bulk-item">Deselect All</button>
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="runWgBatch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
-                        <button type="button" data-need-sel onclick="runWgBatch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="openWgBatchPrompt('add_traffic', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
-                        <button type="button" data-need-sel onclick="openWgBatchPrompt('set_traffic', 'Set Traffic Limit', 'New limit in GB (0 = ∞)', '100')" class="bf-bulk-item" disabled>Set Traffic Limit</button>
-                        <button type="button" data-need-sel onclick="openWgBatchPrompt('set_expiry', 'Set Expiry (Days)', 'Days from now (0 = ∞)', '30')" class="bf-bulk-item" disabled>Set Expiry (Days)</button>
-                        <button type="button" data-need-sel onclick="runWgBatch('reset_traffic')" class="bf-bulk-item" disabled>Reset Traffic</button>
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="runWgBatch('delete')" class="bf-bulk-item danger" disabled>Delete Selected</button>
-                    </div>
-                </div>
-                <button type="button" onclick="openWgAddModal()" class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                {{ vpn_bulk_actions_menu('wg', 'Wg') }}
+                <button type="button" onclick="openWgAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 sm:!px-4 !text-xs shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                     <span>Add User</span>
                 </button>
             </div>
         </div>
         {% if peers %}
-        <div class="bf-user-filter-bar">
-            <div class="bf-user-search-wrap">
-                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
-                <input id="wg-user-search" type="search" placeholder="Search users or IP..." oninput="filterWgUsers()" class="bf-user-search" aria-label="Search WireGuard users">
-            </div>
-            <div class="bf-filter-pills" role="group" aria-label="Filter users">
-                <button type="button" data-wg-filter="all" onclick="setWgFilter('all')" class="bf-filter-pill is-active">All</button>
-                <button type="button" data-wg-filter="online" onclick="setWgFilter('online')" class="bf-filter-pill">Online</button>
-                <button type="button" data-wg-filter="paused" onclick="setWgFilter('paused')" class="bf-filter-pill">Paused</button>
-            </div>
-        </div>
+        {{ vpn_user_filter_bar('wg', 'Wg', 'Search users or IP...', 'Search WireGuard users') }}
         {% endif %}
         <div class="overflow-x-auto">
             <table class="bf-users-table text-left">
-                <colgroup>
-                    <col class="col-check">
-                    <col class="col-config">
-                    <col class="col-edit">
-                    <col class="col-user">
-                    <col class="col-enabled">
-                    <col class="col-status">
-                    <col class="col-traffic">
-                    <col class="col-time">
-                    <col class="col-speed">
-                </colgroup>
-                <thead>
-                    <tr class="text-gray-400 text-[11px] font-bold uppercase tracking-wider border-b border-[#2C2C2E]">
-                        <th class="py-3.5 px-2 text-center"><input type="checkbox" id="wg-chk-all" onchange="wgSelectAll(this.checked)" class="bf-row-chk" aria-label="Select all users"></th>
-                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Config</th>
-                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Edit</th>
-                        <th class="py-3.5 px-3 whitespace-nowrap">User</th>
-                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Enabled</th>
-                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Status</th>
-                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Traffic</th>
-                        <th class="py-3.5 px-2 text-center whitespace-nowrap">Time</th>
-                        <th class="py-3.5 px-1.5 text-center whitespace-nowrap">Speed</th>
-                    </tr>
-                </thead>
+                {{ vpn_users_table_head('wg') }}
                 <tbody class="divide-y divide-[#2C2C2E]">
                     {% for p in peers %}
                     {% set st = traffic.get(p.system_name, {}) %}
@@ -426,23 +375,7 @@
     </div>
 
     <!-- Bulk Action Value Prompt Modal -->
-    <div id="wg-batch-modal" class="bf-modal-overlay hidden" onclick="closeWgBatchModal()">
-        <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between gap-3">
-                <h3 id="wg-batch-title" class="text-base font-extrabold" style="color: var(--bf-text);">Bulk Update</h3>
-                <button type="button" onclick="closeWgBatchModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-            </div>
-            <form onsubmit="submitWgBatchPrompt(event)" class="space-y-3.5">
-                <div>
-                    <label id="wg-batch-input-label" class="block text-xs font-semibold text-gray-400 mb-1">Value</label>
-                    <input id="wg-batch-input" type="number" min="0" step="any" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                </div>
-                <div class="flex justify-center">
-                    <button type="submit" class="w-full px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">Apply</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    {{ vpn_batch_prompt_modal('wg', 'Wg') }}
     {% endif %}
 </div>
 

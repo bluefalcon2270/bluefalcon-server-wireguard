@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.24] - 2026-12-19
+### Changed
+- **Shared VPN UI Macros (`panel_plugin/templates/wireguard.html`):** Migrated the bulk actions dropdown, user search/filter bar, 9-column table header, and bulk value prompt modal to Panel Core's shared `partials/vpn_macros.html` and semantic `.bf-btn-*` classes.
+
 ## [v1.23] - 2026-12-19
 ### Added
 - **User Search & Quick Filters (`panel_plugin/templates/wireguard.html`):** Added a compact search box (username or IP) and `All` / `Online` / `Paused` filter pills above the WireGuard users table (works on desktop and mobile cards and stays synced with live status polling).
